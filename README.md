@@ -7,9 +7,12 @@
 [![React](https://img.shields.io/badge/React-19-16171a?style=flat-square&logo=react&logoColor=61dafb)](https://react.dev/)
 [![TypeScript](https://img.shields.io/badge/TypeScript-5-16171a?style=flat-square&logo=typescript&logoColor=3178c6)](https://www.typescriptlang.org/)
 [![Vite](https://img.shields.io/badge/Vite-8-16171a?style=flat-square&logo=vite&logoColor=646cff)](https://vite.dev/)
+[![PWA Ready](https://img.shields.io/badge/PWA-iOS%20%26%20Android-196b54?style=flat-square)](https://methehan.github.io/isbn-atlas/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-b8502e?style=flat-square)](LICENSE)
 
-*Türkçe & English · Çift Dilli ISBN Sorgulama ve Gelişmiş Kamera Barkod Tarayıcı*
+🚀 **Live Demo / Canlı Site:** https://methehan.github.io/isbn-atlas/
+
+*Türkçe & English · Çift Dilli ISBN Sorgulama, iOS/Android PWA ve Gelişmiş Kamera Barkod Tarayıcı*
 
 [🇹🇷 Türkçe](#-türkçe) · [🇬🇧 English](#-english)
 
@@ -39,6 +42,8 @@
   - Sorgulanan ve taranan kitapları yerel depolamada (`localStorage`) saklar; tek tıkla **CSV** veya **JSON** olarak dışa aktarır.
 - **🌍 Tam TR / EN Dil Desteği**
   - Arayüz, tarayıcı uyarıları, format adları ve ISBN bölge açıklamaları tek tıkla Türkçe ve İngilizce arasında geçiş yapar.
+- **📱 iOS & Android PWA (Ana Ekrana Ekle)**
+  - iPhone / iPad Safari'de **Paylaş → Ana Ekrana Ekle** ile tam ekran uygulama deneyimi (`apple-touch-icon`, `viewport-fit=cover`, safe-area uyumu ve çevrimdışı Service Worker önbelleği).
 
 ---
 
@@ -61,6 +66,8 @@
   - Breaks down GS1 prefix (`978`/`979`), Registration Group (country/language), Publisher & Edition element, and Check Digit — works even offline or for unindexed titles.
 - **🗂️ History & Export**
   - Persists recent lookups and camera scans in `localStorage` with one-click **CSV** and **JSON** export.
+- **📱 iOS & Android PWA Support**
+  - Full standalone installable app experience on iOS Safari (**Share → Add to Home Screen**) and Android/Desktop with PNG app icons, safe-area insets, home-screen scanner shortcut, and offline Service Worker caching.
 
 ---
 

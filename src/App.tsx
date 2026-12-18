@@ -13,6 +13,7 @@ import { lookupBookByIsbn, type BookRecord } from './services/bookLookup';
 import { BarcodeScanner } from './components/BarcodeScanner';
 import { BookResultCard } from './components/BookResultCard';
 import { HistoryPanel, type HistoryItem } from './components/HistoryPanel';
+import { PwaInstallBanner } from './components/PwaInstallBanner';
 
 type ActiveTab = 'lookup' | 'scanner' | 'history';
 
@@ -40,9 +41,16 @@ function loadInitialHistory(): HistoryItem[] {
   }
 }
 
+function loadInitialTab(): ActiveTab {
+  if (typeof window === 'undefined') return 'lookup';
+  const tab = new URLSearchParams(window.location.search).get('tab');
+  if (tab === 'scanner' || tab === 'history') return tab;
+  return 'lookup';
+}
+
 export function App() {
   const [lang, setLang] = useState<Language>(loadInitialLang);
-  const [activeTab, setActiveTab] = useState<ActiveTab>('lookup');
+  const [activeTab, setActiveTab] = useState<ActiveTab>(loadInitialTab);
   const [query, setQuery] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [result, setResult] = useState<BookRecord | null>(null);
@@ -184,6 +192,7 @@ export function App() {
 
       {/* Main Content */}
       <main className="main-container">
+        <PwaInstallBanner lang={lang} />
         {activeTab === 'lookup' && (
           <>
             <section className="hero-section">
