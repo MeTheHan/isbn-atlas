@@ -1,0 +1,98 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 280" width="1200" height="280" role="img" aria-label="ISBN Atlas Header">
+  <defs>
+    <linearGradient id="surfaceGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#111216"/>
+      <stop offset="55%" stop-color="#181a20"/>
+      <stop offset="100%" stop-color="#221916"/>
+    </linearGradient>
+    <linearGradient id="accentLine" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#b8502e" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#b8502e" stop-opacity="0.9"/>
+      <stop offset="100%" stop-color="#196b54" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="laser" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#ff5b37" stop-opacity="0"/>
+      <stop offset="15%" stop-color="#ff5b37" stop-opacity="1"/>
+      <stop offset="85%" stop-color="#ff5b37" stop-opacity="1"/>
+      <stop offset="100%" stop-color="#ff5b37" stop-opacity="0"/>
+    </linearGradient>
+    <filter id="laserGlow" x="-20%" y="-40%" width="140%" height="180%">
+      <feGaussianBlur stdDeviation="3.5" result="blur"/>
+      <feMerge>
+        <feMergeNode in="blur"/>
+        <feMergeNode in="SourceGraphic"/>
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="1200" height="280" rx="20" fill="url(#surfaceGrad)"/>
+  <rect x="1" y="1" width="1198" height="278" rx="19" fill="none" stroke="#2d3039" stroke-width="1.5"/>
+
+  <!-- Subtle Archival Grid -->
+  <g stroke="#ffffff" stroke-opacity="0.03" stroke-width="1">
+    <line x1="0" y1="70" x2="1200" y2="70"/>
+    <line x1="0" y1="140" x2="1200" y2="140"/>
+    <line x1="0" y1="210" x2="1200" y2="210"/>
+    <line x1="300" y1="0" x2="300" y2="280"/>
+    <line x1="600" y1="0" x2="600" y2="280"/>
+    <line x1="900" y1="0" x2="900" y2="280"/>
+  </g>
+
+  <!-- Left Brand Block -->
+  <g transform="translate(68, 56)">
+    <rect x="0" y="0" width="248" height="28" rx="14" fill="#196b54" fill-opacity="0.2" stroke="#196b54" stroke-opacity="0.55"/>
+    <circle cx="15" cy="14" r="4" fill="#34d399">
+      <animate attributeName="opacity" values="1;0.35;1" dur="2.2s" repeatCount="indefinite"/>
+    </circle>
+    <text x="28" y="18" fill="#c7f0e2" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5" font-weight="600" letter-spacing="0.9">OPEN SOURCE · TR / EN · PWA</text>
+
+    <text x="0" y="92" fill="#f7f4ee" font-family="Georgia, 'Times New Roman', serif" font-size="62" letter-spacing="-1">ISBN Atlas</text>
+    <text x="0" y="128" fill="#c4bfb5" font-family="-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif" font-size="18" font-weight="500">
+      Precision Optical ISBN Scanner &amp; Book Edition Inspector
+    </text>
+    <rect x="0" y="148" width="460" height="2" rx="1" fill="url(#accentLine)"/>
+  </g>
+
+  <!-- Right Optical Viewfinder -->
+  <g transform="translate(796, 36)">
+    <rect x="0" y="0" width="336" height="208" rx="16" fill="#0b0c0f" stroke="#2c303a" stroke-width="1.5"/>
+
+    <!-- Corner Reticles -->
+    <path d="M22 46 V24 Q22 20 26 20 H48" fill="none" stroke="#f7f4ee" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M314 46 V24 Q314 20 310 20 H288" fill="none" stroke="#f7f4ee" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M22 162 V184 Q22 188 26 188 H48" fill="none" stroke="#f7f4ee" stroke-width="2.8" stroke-linecap="round"/>
+    <path d="M314 162 V184 Q314 188 310 188 H288" fill="none" stroke="#f7f4ee" stroke-width="2.8" stroke-linecap="round"/>
+
+    <!-- Stylized EAN-13 / ISBN Barcode -->
+    <g transform="translate(46, 44)" fill="#f7f4ee">
+      <rect x="0" y="0" width="5" height="96" rx="1"/>
+      <rect x="9" y="0" width="3" height="96" rx="1"/>
+      <rect x="18" y="0" width="8" height="86" rx="1"/>
+      <rect x="31" y="0" width="4" height="86" rx="1"/>
+      <rect x="40" y="0" width="11" height="86" rx="1" fill="#b8502e"/>
+      <rect x="57" y="0" width="4" height="86" rx="1"/>
+      <rect x="66" y="0" width="8" height="86" rx="1"/>
+      <rect x="79" y="0" width="3" height="86" rx="1"/>
+      <rect x="88" y="0" width="10" height="86" rx="1"/>
+      <rect x="105" y="0" width="4" height="96" rx="1"/>
+      <rect x="113" y="0" width="4" height="96" rx="1"/>
+      <rect x="124" y="0" width="7" height="86" rx="1"/>
+      <rect x="137" y="0" width="11" height="86" rx="1"/>
+      <rect x="154" y="0" width="4" height="86" rx="1"/>
+      <rect x="164" y="0" width="9" height="86" rx="1" fill="#b8502e"/>
+      <rect x="179" y="0" width="5" height="86" rx="1"/>
+      <rect x="190" y="0" width="10" height="86" rx="1"/>
+      <rect x="206" y="0" width="4" height="86" rx="1"/>
+      <rect x="216" y="0" width="8" height="86" rx="1"/>
+      <rect x="231" y="0" width="4" height="96" rx="1"/>
+      <rect x="239" y="0" width="5" height="96" rx="1"/>
+    </g>
+
+    <text x="168" y="168" text-anchor="middle" fill="#a8a49c" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="13" font-weight="600" letter-spacing="2">978-975-363802-9</text>
+
+    <!-- Animated Laser -->
+    <rect x="30" y="50" width="276" height="2.8" rx="1.4" fill="url(#laser)" filter="url(#laserGlow)">
+      <animate attributeName="y" values="42;136;42" dur="2.3s" repeatCount="indefinite"/>
+    </rect>
+  </g>
+</svg>

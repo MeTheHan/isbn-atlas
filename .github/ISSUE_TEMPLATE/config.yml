@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Live App (ISBN Atlas)
+    url: https://methehan.github.io/isbn-atlas/
+    about: Try the latest deployed version of ISBN Atlas directly in your browser.

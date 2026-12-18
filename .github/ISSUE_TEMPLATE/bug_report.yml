@@ -1,0 +1,47 @@
+name: Bug Report
+description: Report a bug in ISBN lookup, camera barcode scanning, or PWA behavior
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: description
+    attributes:
+      label: What happened?
+      description: A clear description of the bug and what you expected to happen.
+    validations:
+      required: true
+  - type: input
+    id: isbn
+    attributes:
+      label: ISBN Number (if applicable)
+      placeholder: "e.g. 9789753638029"
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Camera Barcode Scanner
+        - Photo Upload Scanner
+        - ISBN Lookup / Catalog Metadata
+        - ISBN Anatomy / Checksum Validation
+        - iOS / Android PWA
+        - TR / EN Translations or UI
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Device, OS & Browser
+      placeholder: "e.g. iPhone 15 Pro, iOS 18 Safari (Standalone PWA)"
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Go to '...'
+        2. Tap '...'
+        3. See error
+    validations:
+      required: true

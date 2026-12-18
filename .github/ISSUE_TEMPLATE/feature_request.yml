@@ -1,0 +1,30 @@
+name: Feature Request
+description: Suggest a new capability, catalog source, language, or scanner enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or Use Case
+      description: What problem does this feature solve for book collectors, librarians, or readers?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: Describe how you envision the feature working.
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Category
+      options:
+        - Optical Scanner / Hardware Controls
+        - Book Catalog / Metadata Source
+        - Offline / PWA Experience
+        - Localization / Language Support
+        - History & Export Formats
+        - Other

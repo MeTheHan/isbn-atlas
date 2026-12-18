@@ -1,185 +1,252 @@
 <div align="center">
 
-<img src="docs/banner.svg" alt="ISBN Atlas — Edition & Barcode Inspector" width="100%" />
+<img src="./assets/header.svg" alt="ISBN Atlas — Precision Optical ISBN Scanner & Edition Inspector" width="100%" />
 
 <br />
 <br />
 
-[![Live Demo](https://img.shields.io/badge/LIVE_DEMO-methehan.github.io/isbn--atlas-b8502e?style=for-the-badge&logo=githubpages&logoColor=white)](https://methehan.github.io/isbn-atlas/)
-[![Deploy Status](https://img.shields.io/github/actions/workflow/status/MeTheHan/isbn-atlas/deploy.yml?style=for-the-badge&label=PAGES_BUILD&logo=githubactions&logoColor=white)](https://github.com/MeTheHan/isbn-atlas/actions/workflows/deploy.yml)
-[![PWA Ready](https://img.shields.io/badge/PWA-iOS_%26_Android-196b54?style=for-the-badge&logo=pwa&logoColor=white)](https://methehan.github.io/isbn-atlas/)
+<a href="https://methehan.github.io/isbn-atlas/">
+  <img src="https://img.shields.io/badge/LAUNCH_LIVE_APP-methehan.github.io/isbn--atlas-b8502e?style=for-the-badge&logo=githubpages&logoColor=white" alt="Launch Live App" height="34" />
+</a>
 
-[![React](https://img.shields.io/badge/React-19-16171a?style=flat-square&logo=react&logoColor=61dafb)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5-16171a?style=flat-square&logo=typescript&logoColor=3178c6)](https://www.typescriptlang.org/)
-[![Vite](https://img.shields.io/badge/Vite-8-16171a?style=flat-square&logo=vite&logoColor=646cff)](https://vite.dev/)
-[![ZXing](https://img.shields.io/badge/ZXing_+_BarcodeDetector-Dual_Engine-16171a?style=flat-square)](https://github.com/zxing-js/browser)
-[![License: MIT](https://img.shields.io/badge/License-MIT-b8502e?style=flat-square)](LICENSE)
+<br />
+<br />
+
+[![GitHub Stars](https://img.shields.io/github/stars/MeTheHan/isbn-atlas?style=flat-square&color=b8502e&labelColor=16171a)](https://github.com/MeTheHan/isbn-atlas/stargazers)
+[![GitHub Forks](https://img.shields.io/github/forks/MeTheHan/isbn-atlas?style=flat-square&color=196b54&labelColor=16171a)](https://github.com/MeTheHan/isbn-atlas/network/members)
+[![License: MIT](https://img.shields.io/github/license/MeTheHan/isbn-atlas?style=flat-square&color=f7f4ee&labelColor=16171a)](./LICENSE)
+[![Pages Build](https://img.shields.io/github/actions/workflow/status/MeTheHan/isbn-atlas/deploy.yml?style=flat-square&label=pages&labelColor=16171a)](https://github.com/MeTheHan/isbn-atlas/actions/workflows/deploy.yml)
+[![React 19](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logo=react&logoColor=61dafb&labelColor=16171a)](https://react.dev/)
+[![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178c6?style=flat-square&logo=typescript&logoColor=3178c6&labelColor=16171a)](https://www.typescriptlang.org/)
+[![Vite 8](https://img.shields.io/badge/Vite-8-646cff?style=flat-square&logo=vite&logoColor=646cff&labelColor=16171a)](https://vite.dev/)
+[![PWA Ready](https://img.shields.io/badge/PWA-iOS_%26_Android-196b54?style=flat-square&labelColor=16171a)](https://methehan.github.io/isbn-atlas/)
 
 <p>
-  <strong>🇹🇷 <a href="#-türkçe">Türkçe</a></strong> &nbsp;·&nbsp;
-  <strong>🇬🇧 <a href="#-english">English</a></strong> &nbsp;·&nbsp;
-  <strong>🎬 <a href="#-canlı-önizleme--live-walkthrough">Demo GIF</a></strong> &nbsp;·&nbsp;
-  <strong>📱 <a href="#-ios--android-pwa-kurulumu">iOS PWA</a></strong> &nbsp;·&nbsp;
-  <strong>⚙️ <a href="#-mimari--architecture">Mimari</a></strong>
+  <a href="#see-it-in-action">Demo</a> &nbsp;·&nbsp;
+  <a href="#why-isbn-atlas">Why ISBN Atlas</a> &nbsp;·&nbsp;
+  <a href="#features">Features</a> &nbsp;·&nbsp;
+  <a href="#architecture">Architecture</a> &nbsp;·&nbsp;
+  <a href="#quick-start--self-hosting">Quick Start</a> &nbsp;·&nbsp;
+  <a href="#local-development">Development</a> &nbsp;·&nbsp;
+  <a href="./CONTRIBUTING.md">Contributing</a>
 </p>
 
 </div>
 
 ---
 
-## 🎬 Canlı Önizleme · Live Walkthrough
-
 <div align="center">
-
-<img src="docs/demo.gif" alt="ISBN Atlas Live Walkthrough — TR/EN Lookup, Edition Dossier, ISBN Anatomy, Optical Scanner & History" width="880" />
-
-<br />
-
-<sub><i>Canlı uygulama akışı: Örnek kitap sorgulama → Basım ve Yayın Künyesi → ISBN Yapısal Çözümleme → TR/EN dil geçişi → Optik Kamera Tarayıcı → Geçmiş & CSV/JSON dışa aktarma.</i></sub>
-
+  <a href="https://methehan.github.io/isbn-atlas/">
+    <img src="./assets/hero-banner.jpg" alt="ISBN Atlas on Desktop and iOS Standalone PWA" width="100%" />
+  </a>
 </div>
 
-<br />
+---
+
+## See It In Action
+
+<div align="center">
+  <img src="./assets/demo.gif" alt="ISBN Atlas Live Walkthrough" width="880" />
+</div>
+
+Point your camera at any book's back cover—or enter an ISBN-10/13—to validate its checksum, decode its regional publishing anatomy, merge edition records from Google Books and Open Library, switch seamlessly between **TR** and **EN**, and export your catalog history to CSV or JSON.
+
+---
+
+## Why ISBN Atlas?
+
+Looking up a book's exact **edition / printing record**, publisher, and ISBN breakdown shouldn't require installing ad-heavy store apps, paying for API keys, or guessing why a Turkish (`975`, `605`, `625`) or international ISBN failed on a single-database lookup. **ISBN Atlas** runs 100% client-side in your browser or as an installed iOS/Android PWA with zero tracking and zero backend required.
+
+| Capability | ISBN Atlas | Generic Barcode Scanners | Single-Catalog Web Lookups | Bookstore Apps |
+| --- | :---: | :---: | :---: | :---: |
+| **Dual-Engine Camera Scanner** (`BarcodeDetector` + ZXing) | ✅ | ⚠️ Varies | ❌ | ✅ |
+| **Multi-Frame Consensus & Mod-10 ISBN Filter** | ✅ | ❌ Accepts non-books | ❌ | ⚠️ Basic |
+| **Parallel Multi-Catalog Merge** (Google Books + Open Library) | ✅ | ❌ | ❌ Single source | ❌ Store-locked |
+| **Offline ISBN-10 ↔ 13 Conversion & Regional Anatomy** | ✅ | ❌ | ⚠️ Partial | ❌ |
+| **Native Bilingual UI (TR / EN)** | ✅ | ❌ | ❌ | ⚠️ Region-locked |
+| **Installable iOS & Android PWA + Photo Upload Scan** | ✅ | ❌ | ❌ | ❌ App Store only |
+| **100% Client-Side Privacy + CSV/JSON Export** | ✅ | ❌ Ads / Telemetry | ⚠️ Varies | ❌ Account required |
+
+---
+
+## Features
 
 <table>
   <tr>
-    <td width="50%" align="center">
-      <img src="docs/preview-lookup-tr.png" alt="ISBN Lookup & Edition Record" width="100%" />
-      <br />
-      <sub><b>📖 Basım Künyesi & ISBN Yapısal Çözümleme</b></sub>
+    <td width="50%" valign="top">
+      <h3>📷 Precision Dual-Engine Scanner</h3>
+      <p>
+        Automatically selects the hardware-accelerated native <code>BarcodeDetector</code> API on supported browsers and falls back to <code>@zxing/browser</code> (<code>EAN-13</code>, <code>EAN-8</code>, <code>UPC-A</code>, <code>CODE-128</code> with <code>TRY_HARDER</code>). Features multi-frame consensus locking, non-book barcode rejection, camera switching, torch, digital zoom, synthesized Web Audio beep, haptics, and photo upload decoding.
+      </p>
     </td>
-    <td width="50%" align="center">
-      <img src="docs/preview-scanner.png" alt="Precision Optical Camera Scanner" width="100%" />
-      <br />
-      <sub><b>📷 Gelişmiş Optik Kamera Tarayıcı</b></sub>
+    <td width="50%" valign="top">
+      <h3>📖 Edition &amp; Publication Dossier</h3>
+      <p>
+        Queries <strong>Google Books</strong> and <strong>Open Library</strong> in parallel and intelligently merges results into a structured editorial card: edition/printing info, publisher, publication date, page count, localized format, language, cover art, synopsis, subjects, and one-click external verification links (Google Books, Open Library, WorldCat).
+      </p>
+    </td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top">
+      <h3>🧬 Offline ISBN Structural Anatomy</h3>
+      <p>
+        Even without an internet connection—or for rare, unindexed titles—ISBN Atlas validates Mod-10/Mod-11 checksums, converts between <strong>ISBN-10</strong> and <strong>ISBN-13</strong>, formats standard hyphenation, and decodes GS1 prefixes (<code>978</code>/<code>979</code>), Registration Groups (including Türkiye <code>975</code>, <code>605</code>, <code>625</code>), publisher/edition elements, and check digits.
+      </p>
+    </td>
+    <td width="50%" valign="top">
+      <h3>📱 Bilingual TR/EN &amp; iOS/Android PWA</h3>
+      <p>
+        Built as an installable Progressive Web App with PNG <code>apple-touch-icon</code>, <code>viewport-fit=cover</code> safe-area insets, a standalone camera shortcut (<code>?tab=scanner</code>), offline Service Worker caching, persistent <code>localStorage</code> history, one-click <strong>CSV / JSON</strong> export, and instant <strong>Turkish / English</strong> switching.
+      </p>
     </td>
   </tr>
 </table>
 
 ---
 
-## 🇹🇷 Türkçe
-
-**ISBN Atlas**, kitapların arka kapağındaki barkodu kamerayla tarayarak veya ISBN-10 / ISBN-13 numarasını yazarak **basım/baskı bilgisi, yayınevi, yayın tarihi, sayfa sayısı, format ve uluslararası ISBN yapısal çözümlemesini** anında öğrenmenizi sağlayan modern, çift dilli (TR / EN) ve **iOS/Android PWA** uyumlu bir web uygulamasıdır.
-
-### ✨ Öne Çıkan Özellikler
-
-| Özellik | Açıklama |
-| --- | --- |
-| 📷 **Çift Motorlu Optik Tarayıcı** | Destekleyen cihazlarda donanım hızlandırmalı yerel `BarcodeDetector` API, diğerlerinde `TRY_HARDER` yapılandırmalı `@zxing/browser` (EAN-13 / EAN-8 / UPC-A / CODE-128) motoru otomatik seçilir. |
-| 🎯 **Çoklu Kare Doğrulama** | Hatalı/gürültülü tek kare okumalarını elemek için ardışık tutarlı geçerli ISBN okuması arar ve kitap dışı (ör. market) barkodlarını anında filtreler. |
-| 🔦 **Pro Kamera Kontrolleri** | Ön/arka kamera değiştirme, **flaş (torch)**, **dijital zoom**, sentezlenmiş sesli onay (Web Audio API), mobil titreşim ve **fotoğraftan barkod okuma**. |
-| 📖 **Basım & Yayın Künyesi** | **Google Books** ve **Open Library** kataloglarını paralel sorgular; basım/baskı bilgisi, yayınevi, yayın tarihi, sayfa sayısı, format ve dış katalog bağlantıları (WorldCat, Open Library, Google Books) sunar. |
-| 🧬 **Çevrimdışı ISBN Anatomisi** | ISBN-10 ↔ ISBN-13 dönüşümü, Mod-10/Mod-11 kontrol basamağı doğrulaması ve Türkiye (`975`, `605`, `625`) dahil uluslararası ülke/dil grubu çözümlemesi çevrimdışı çalışır. |
-| 📱 **iOS & Android PWA** | iPhone/iPad Safari'de tam ekran uygulama deneyimi, `apple-touch-icon`, çentik (safe-area) uyumu, ana ekran tarayıcı kısayolu ve Service Worker önbelleklemesi. |
-| 🗂️ **Geçmiş & Dışa Aktarma** | Tüm taramalar yerel olarak saklanır; tek tıkla **CSV** veya **JSON** olarak indirilebilir. |
-
----
-
-## 🇬🇧 English
-
-**ISBN Atlas** is a modern, bilingual (Turkish / English), installable **iOS & Android PWA** for inspecting book **editions, publishers, publication metadata, and ISBN structural anatomy** via manual ISBN-10 / ISBN-13 lookup or a precision optical camera barcode scanner.
-
-### ✨ Key Features
-
-- **📷 Dual-Engine Optical Scanner**: Automatically picks the hardware-accelerated native `BarcodeDetector` API when available, falling back seamlessly to `@zxing/browser` with `TRY_HARDER` hints.
-- **🎯 Multi-Frame Consensus & Checksum Filter**: Requires consecutive identical valid-checksum ISBN reads before locking — eliminating false positives and flagging non-book barcodes.
-- **🔦 Pro Camera Controls & Photo Upload**: Camera switching, flashlight/torch, digital zoom slider, Web Audio API beep, haptic feedback, plus image upload scanning for desktop or saved photos.
-- **📖 Multi-Catalog Edition Dossier**: Queries **Google Books** and **Open Library** in parallel with graceful fallback, surfacing edition/printing info, publisher, publish date, pages, localized format, and external catalog links.
-- **🧬 Offline ISBN-10 / ISBN-13 Anatomy**: Instant conversion, Mod-10/Mod-11 checksum verification, and GS1 / Registration Group decoding even without internet access.
-- **🗂️ Persistent History & Export**: Saves lookups and camera scans locally with one-click **CSV** and **JSON** export.
-
----
-
-## ⚙️ Mimari · Architecture
+## Architecture
 
 ```mermaid
-flowchart LR
-    A["📷 Camera / Photo Upload"] --> B{"Barcode Engine"}
-    B -- "Chromium / Android" --> C["Native BarcodeDetector"]
-    B -- "Safari / Firefox / Fallback" --> D["ZXing MultiFormat"]
-    C & D --> E["Multi-Frame Consensus<br/>& Mod-10 ISBN Filter"]
-    F["⌨️ Manual ISBN-10 / 13"] --> G["ISBN Anatomy Parser<br/>(Offline GS1 / Region / Checksum)"]
-    E --> G
-    G --> H["Parallel Catalog Lookup"]
-    H --> I["Google Books API"]
-    H --> J["Open Library API"]
-    I & J --> K["📖 Edition Dossier &<br/>Local History (CSV/JSON)"]
+flowchart TD
+    User["Reader / Collector (Desktop, iOS PWA, Android)"] --> InputChoice{"Input Mode"}
+
+    InputChoice -- "Live Camera / Photo" --> Scanner["BarcodeScanner.tsx"]
+    Scanner --> EngineCheck{"BarcodeDetector API?"}
+    EngineCheck -- "Supported (Chromium/Android)" --> Native["Native BarcodeDetector"]
+    EngineCheck -- "Fallback (Safari/Firefox)" --> ZXing["@zxing/browser (TRY_HARDER)"]
+    Native & ZXing --> Filter["Multi-Frame Consensus & Mod-10 ISBN Filter"]
+
+    InputChoice -- "Manual Entry / Sample Chip" --> Parser
+    Filter -- "Valid ISBN-10 / ISBN-13" --> Parser["isbn.ts — Offline Anatomy & Checksum Engine"]
+
+    Parser --> Anatomy["GS1 Prefix · Region Group · Publisher/Edition · Check Digit"]
+    Parser --> Lookup["bookLookup.ts — Parallel Fetch (8s timeout)"]
+
+    Lookup --> GB["Google Books API"]
+    Lookup --> OLData["Open Library Books API"]
+    Lookup --> OLEd["Open Library Edition API"]
+
+    GB & OLData & OLEd --> Merge["Metadata Merger & Format Localizer"]
+    Anatomy & Merge --> UI["BookResultCard.tsx (TR / EN)"]
+    UI --> History["HistoryPanel.tsx (localStorage · CSV / JSON Export)"]
+    SW["Service Worker (public/sw.js)"] -. "Cache-First Assets · Network-First APIs" .- Lookup
 ```
 
 ---
 
-## 📱 iOS & Android PWA Kurulumu
-
-| Platform | Kurulum Adımları / How to Install |
-| --- | --- |
-| **iPhone / iPad (Safari)** | [https://methehan.github.io/isbn-atlas/](https://methehan.github.io/isbn-atlas/) adresini Safari'de açın → Alt menüden **Paylaş (↑)** simgesine dokunun → **Ana Ekrana Ekle**'yi seçin. |
-| **Android (Chrome / Edge)** | Canlı siteyi açın → Uygulama içi **Yükle** butonuna veya tarayıcı menüsünden **Uygulamayı yükle** seçeneğine dokunun. |
-| **Desktop (Chrome / Edge)** | Adres çubuğundaki kurulum simgesine tıklayarak bağımsız masaüstü uygulaması olarak çalıştırın. |
-
----
-
-## 🚀 Kurulum · Getting Started
-
-```bash
-# 1. Clone the repository / Repoyu klonlayın
-git clone https://github.com/MeTheHan/isbn-atlas.git
-cd isbn-atlas
-
-# 2. Install dependencies / Bağımlılıkları yükleyin
-npm install
-
-# 3. Start development server / Geliştirme sunucusunu başlatın
-npm run dev
-
-# 4. Build for production / Üretim derlemesi alın
-npm run build
-```
-
-> **Note / Not:** Browser camera access (`getUserMedia`) requires a secure context (`https://` or `http://localhost`).
+## Deep Dives
 
 <details>
-<summary><b>📁 Proje Klasör Yapısı · Project Structure</b></summary>
+<summary><b>🔒 Technical &amp; Privacy Deep Dive</b></summary>
 
-```text
-├── .github/workflows/
-│   └── deploy.yml                # Automated GitHub Pages CI/CD
-├── docs/
-│   ├── banner.svg                # Animated optical scanner hero banner
-│   ├── demo.gif                  # Live app walkthrough GIF
-│   ├── preview-lookup-tr.png     # Lookup & ISBN anatomy screenshot
-│   └── preview-scanner.png       # Camera scanner HUD screenshot
-├── public/
-│   ├── icons/                    # PNG icons (180px iOS, 192px, 512px, maskable)
-│   ├── favicon.svg
-│   ├── manifest.webmanifest      # PWA manifest & camera shortcut
-│   └── sw.js                     # Offline-capable Service Worker
-└── src/
-    ├── components/
-    │   ├── BarcodeScanner.tsx    # Dual-engine camera + photo upload scanner
-    │   ├── BookResultCard.tsx    # Edition dossier, ISBN anatomy & catalog links
-    │   ├── HistoryPanel.tsx      # Local history with CSV / JSON export
-    │   └── PwaInstallBanner.tsx  # iOS Safari & Android/Desktop install banner
-    ├── i18n/
-    │   └── translations.ts       # Complete TR & EN dictionary
-    ├── services/
-    │   └── bookLookup.ts         # Parallel Google Books + Open Library client
-    ├── utils/
-    │   ├── audio.ts              # Web Audio API feedback tones
-    │   └── isbn.ts               # ISBN-10/13 validator, converter & parser
-    ├── App.tsx
-    ├── index.css
-    └── main.tsx
-```
+- **Zero Backend, Zero Telemetry**: All barcode decoding runs locally in your browser memory. Camera streams (`getUserMedia`) are never transmitted or recorded, and tracks are immediately stopped when a barcode locks or when you leave the scanner tab.
+- **Resilient Multi-Source Fallback**: If Google Books rate-limits a request (e.g., HTTP 429) or lacks a specific regional edition, Open Library's `/api/books` and `/isbn/{isbn}.json` endpoints seamlessly populate edition name, revision, page count, physical format, and cover art.
+- **Offline Caching Strategy (`public/sw.js`)**: Uses a Network-First strategy for HTML navigations and book API responses (so previously inspected books remain accessible offline) and Cache-First for same-origin static assets.
+
+</details>
+
+<details>
+<summary><b>🧬 ISBN Structural Anatomy Reference</b></summary>
+
+Every valid 13-digit ISBN (`978-975-363802-9`) is parsed offline in `src/utils/isbn.ts` into four standardized segments:
+
+| Segment | Example | Meaning |
+| --- | :---: | --- |
+| **GS1 Prefix** | `978` / `979` | International Bookland industry identifier |
+| **Registration Group** | `975`, `605`, `625` | Country or language group (e.g., Türkiye `975`/`605`/`625`, English `0`/`1`, French `2`, German `3`, Japan `4`, etc. — 60+ prefixes supported) |
+| **Publisher & Edition Element** | `363802` | Identifies the publisher and specific title/edition |
+| **Check Digit** | `9` | Mod-10 (ISBN-13) or Mod-11 (ISBN-10) mathematical validation digit |
+
+</details>
+
+<details>
+<summary><b>📱 iOS Safari &amp; Android PWA Installation Guide</b></summary>
+
+- **iPhone / iPad (Safari)**:
+  1. Open [https://methehan.github.io/isbn-atlas/](https://methehan.github.io/isbn-atlas/) in Safari.
+  2. Tap the **Share** button (`↑`) in the bottom toolbar.
+  3. Select **Add to Home Screen** (`Ana Ekrana Ekle`) and tap **Add**.
+  4. Launch **ISBN Atlas** directly from your home screen in full-screen standalone mode with native safe-area padding.
+- **Android (Chrome / Edge)**: Open the live URL and tap the in-app **Install** banner (or browser menu → *Install app*). Long-press the app icon for the quick **Scan / Tara** shortcut.
+
+</details>
+
+<details>
+<summary><b>❓ Frequently Asked Questions (FAQ)</b></summary>
+
+**Why does camera scanning require HTTPS?**  
+Modern browsers restrict `navigator.mediaDevices.getUserMedia` to secure contexts (`https://` or `http://localhost`). The live GitHub Pages deployment enforces HTTPS automatically.
+
+**What if a book isn't found in Google Books or Open Library?**  
+ISBN Atlas still validates the checksum, converts between ISBN-10 and ISBN-13, displays the complete regional/structural ISBN anatomy, and provides direct verification links to WorldCat, Open Library, and Google Books.
+
+**Can I scan barcodes on a desktop without a webcam?**  
+Yes. Click **Scan from Photo** (`Fotoğraftan Tara`) in the Camera Scanner tab to decode ISBN barcodes from any image file or screenshot.
 
 </details>
 
 ---
 
+## Quick Start / Self-Hosting
+
+ISBN Atlas is a static client-side app with **zero environment variables or API keys required**.
+
+### Deploy Your Own Copy on GitHub Pages
+1. **Fork** `MeTheHan/isbn-atlas`.
+2. In your fork, open **Settings → Pages** and set **Source** to **GitHub Actions**.
+3. Push any commit to `main` (or manually trigger `.github/workflows/deploy.yml`) — your HTTPS PWA goes live automatically.
+
+### Build Static Bundle for Any Host (Netlify, Vercel, Cloudflare Pages, Nginx)
+
+```bash
+git clone https://github.com/MeTheHan/isbn-atlas.git
+cd isbn-atlas
+npm install
+npm run build
+# Serve the generated ./dist directory over HTTPS
+```
+
+---
+
+## Local Development
+
+**Prerequisites:** Node.js `>= 20` and `npm`.
+
+```bash
+# Clone & install dependencies
+git clone https://github.com/MeTheHan/isbn-atlas.git
+cd isbn-atlas
+npm install
+
+# Start local dev server (http://localhost:5173)
+npm run dev
+
+# Lint with oxlint
+npm run lint
+
+# Type-check & build production bundle
+npm run build
+
+# Preview production build locally
+npm run preview
+```
+
+---
+
+## Star History
+
+<div align="center">
+  <a href="https://star-history.com/#MeTheHan/isbn-atlas&Date">
+    <img src="https://api.star-history.com/svg?repos=MeTheHan/isbn-atlas&type=Date&theme=dark" alt="Star History Chart" width="100%" />
+  </a>
+</div>
+
+---
+
 <div align="center">
 
-📄 Distributed under the **MIT License** — see [LICENSE](LICENSE) for details.
+If **ISBN Atlas** saved you time cataloging books or inspecting editions, consider giving it a ⭐ on GitHub!
 
-<sub>Built with React, TypeScript, Vite & Optical Precision · <a href="https://methehan.github.io/isbn-atlas/">Try ISBN Atlas Live →</a></sub>
+Released under the [MIT License](./LICENSE) · [Security Policy](./SECURITY.md) · [Contributing Guide](./CONTRIBUTING.md)
 
 </div>
