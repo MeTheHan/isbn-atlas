@@ -41,6 +41,17 @@ export interface Translations {
   scannerErrorGeneric: string;
   engineNative: string;
   engineZxing: string;
+  scannerHintDark: string;
+  scannerHintBlurry: string;
+  scannerHintTapFocus: string;
+  nativeCamera: string;
+  hiresCapture: string;
+  hiresCapturing: string;
+  autoZoomOn: string;
+  autoZoomOff: string;
+  sharpnessLabel: string;
+  resolutionLabel: string;
+  scannerEngineFail: string;
   zoomLabel: string;
   cameraLabel: string;
   // Book details
@@ -130,8 +141,19 @@ export const translations: Record<Language, Translations> = {
     scannerPermissionDenied: 'Kamera izni reddedildi. Tarayıcı ayarlarından kamera erişimine izin verin veya fotoğraf yükleyin.',
     scannerNoCamera: 'Bu cihazda kullanılabilir bir kamera bulunamadı. Fotoğraftan tarama özelliğini kullanabilirsiniz.',
     scannerErrorGeneric: 'Kamera başlatılırken bir hata oluştu. Lütfen tekrar deneyin.',
-    engineNative: 'Donanım Motoru (BarcodeDetector)',
-    engineZxing: 'Optik Motor (ZXing)',
+    engineNative: 'BarcodeDetector + ZXing-C++ (WASM)',
+    engineZxing: 'ZXing-C++ (WASM)',
+    scannerHintDark: 'Ortam karanlık: flaşı açın veya daha aydınlık bir yere geçin',
+    scannerHintBlurry: 'Görüntü bulanık: barkoda dokunarak odaklayın veya biraz uzaklaşın',
+    scannerHintTapFocus: 'Netleştirmek için ekrana dokunun',
+    nativeCamera: 'Telefon Kamerasıyla Çek',
+    hiresCapture: 'Yüksek Çözünürlüklü Çek',
+    hiresCapturing: 'Çekiliyor...',
+    autoZoomOn: 'Oto Zoom Açık',
+    autoZoomOff: 'Oto Zoom Kapalı',
+    sharpnessLabel: 'Netlik',
+    resolutionLabel: 'Çözünürlük',
+    scannerEngineFail: 'Barkod motoru yüklenemedi. Sayfayı yenileyip tekrar deneyin.',
     zoomLabel: 'Yakınlaştırma',
     cameraLabel: 'Kamera',
     editionSectionTitle: 'Basım ve Yayın Künyesi',
@@ -215,8 +237,19 @@ export const translations: Record<Language, Translations> = {
     scannerPermissionDenied: 'Camera access was denied. Enable camera permission in browser settings or upload a photo.',
     scannerNoCamera: 'No camera device found on this machine. You can still scan barcodes from uploaded photos.',
     scannerErrorGeneric: 'Unable to start the camera. Please check permissions and try again.',
-    engineNative: 'Hardware Engine (BarcodeDetector)',
-    engineZxing: 'Optical Engine (ZXing)',
+    engineNative: 'BarcodeDetector + ZXing-C++ (WASM)',
+    engineZxing: 'ZXing-C++ (WASM)',
+    scannerHintDark: 'Too dark: turn on the flash or move to a brighter spot',
+    scannerHintBlurry: 'Image is soft: tap the barcode to focus or move back slightly',
+    scannerHintTapFocus: 'Tap the screen to refocus',
+    nativeCamera: 'Capture with Phone Camera',
+    hiresCapture: 'Hi-Res Capture',
+    hiresCapturing: 'Capturing...',
+    autoZoomOn: 'Auto Zoom On',
+    autoZoomOff: 'Auto Zoom Off',
+    sharpnessLabel: 'Sharpness',
+    resolutionLabel: 'Resolution',
+    scannerEngineFail: 'The barcode engine failed to load. Reload the page and try again.',
     zoomLabel: 'Zoom',
     cameraLabel: 'Camera',
     editionSectionTitle: 'Edition & Publication Record',

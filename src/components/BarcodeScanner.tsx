@@ -1,41 +1,41 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { BrowserMultiFormatReader, type IScannerControls } from '@zxing/browser';
-import { BarcodeFormat, DecodeHintType } from '@zxing/library';
 import {
+  Aperture,
   Camera,
   CameraOff,
+  CheckCircle2,
+  Cpu,
   Flashlight,
   ImageUp,
   RefreshCw,
+  Smartphone,
   Volume2,
   VolumeX,
   ZoomIn,
-  Cpu,
-  CheckCircle2,
   AlertTriangle,
 } from 'lucide-react';
 import type { Translations } from '../i18n/translations';
 import { cleanIsbn, isValidIsbn10, isValidIsbn13 } from '../utils/isbn';
 import { playScanSuccessBeep, playScanWarnBeep } from '../utils/audio';
-
-interface DetectedBarcode {
-  rawValue: string;
-  format?: string;
-}
-
-interface NativeBarcodeDetector {
-  detect(source: ImageBitmapSource): Promise<DetectedBarcode[]>;
-}
-
-interface BarcodeDetectorCtor {
-  new (options?: { formats?: string[] }): NativeBarcodeDetector;
-  getSupportedFormats?: () => Promise<string[]>;
-}
-
-interface MediaTrackCapabilitiesExt extends MediaTrackCapabilities {
-  torch?: boolean;
-  zoom?: { min: number; max: number; step: number };
-}
+import {
+  blobToBitmap,
+  decodeAttempt,
+  decodeStillDeep,
+  getNativeDetector,
+  initWasmEngine,
+  LIVE_ATTEMPTS,
+} from '../scanner/decoder';
+import {
+  focusAt,
+  isImageCaptureSupported,
+  openBestStream,
+  setTorch,
+  setZoom,
+  takeHiResPhoto,
+  tuneTrack,
+  type CameraSetup,
+} from '../scanner/camera';
+import { measureQuality, type FrameQuality } from '../scanner/quality';
 
 interface BarcodeScannerProps {
   t: Translations;
@@ -43,7 +43,6 @@ interface BarcodeScannerProps {
   autoStart?: boolean;
 }
 
-type EngineType = 'native' | 'zxing';
 type ScanFeedback =
   | { type: 'idle' }
   | { type: 'aiming' }
@@ -52,19 +51,15 @@ type ScanFeedback =
   | { type: 'non-isbn'; code: string }
   | { type: 'error'; message: string };
 
-function createZxingReader(): BrowserMultiFormatReader {
-  const hints = new Map();
-  hints.set(DecodeHintType.POSSIBLE_FORMATS, [
-    BarcodeFormat.EAN_13,
-    BarcodeFormat.EAN_8,
-    BarcodeFormat.UPC_A,
-    BarcodeFormat.CODE_128,
-  ]);
-  hints.set(DecodeHintType.TRY_HARDER, true);
-  return new BrowserMultiFormatReader(hints, {
-    delayBetweenScanAttempts: 120,
-    delayBetweenScanSuccess: 500,
-  });
+type VideoWithRvfc = HTMLVideoElement;
+
+const REQUIRED_HITS = 2;
+const CONSENSUS_WINDOW_MS = 2200;
+const HINT_AFTER_SECONDS = 3;
+
+function isIsbnText(text: string): boolean {
+  const c = cleanIsbn(text);
+  return (c.length === 13 && isValidIsbn13(c)) || (c.length === 10 && isValidIsbn10(c));
 }
 
 export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
@@ -72,245 +67,214 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   onDetected,
   autoStart = false,
 }) => {
-  const videoRef = useRef<HTMLVideoElement | null>(null);
+  const videoRef = useRef<VideoWithRvfc | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const captureInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
-  const zxingControlsRef = useRef<IScannerControls | null>(null);
-  const rafRef = useRef<number | null>(null);
+  const setupRef = useRef<CameraSetup | null>(null);
+  const loopCancelRef = useRef<(() => void) | null>(null);
+  const stoppingRef = useRef(false);
+  const startedAtRef = useRef(0);
   const lastCandidateRef = useRef<{ code: string; count: number; ts: number }>({
     code: '',
     count: 0,
     ts: 0,
   });
-  const isStoppingRef = useRef(false);
+  const lastWarnRef = useRef<{ code: string; ts: number }>({ code: '', ts: 0 });
+  const soundRef = useRef(true);
+  const onDetectedRef = useRef(onDetected);
 
   const [isScanning, setIsScanning] = useState(false);
   const [isProcessingImage, setIsProcessingImage] = useState(false);
-  const [engine, setEngine] = useState<EngineType>('zxing');
+  const [isHiresBusy, setIsHiresBusy] = useState(false);
+  const [engineLabel, setEngineLabel] = useState('');
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
+  const [selectedDeviceId, setSelectedDeviceId] = useState('');
   const [torchSupported, setTorchSupported] = useState(false);
   const [torchOn, setTorchOn] = useState(false);
-  const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(
-    null
-  );
-  const [zoomValue, setZoomValue] = useState<number>(1);
+  const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(null);
+  const [zoomValue, setZoomValue] = useState(1);
+  const [autoZoom, setAutoZoom] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [feedback, setFeedback] = useState<ScanFeedback>({ type: 'idle' });
+  const [resolution, setResolution] = useState('');
+  const [quality, setQuality] = useState<FrameQuality | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const [focusRing, setFocusRing] = useState<{ x: number; y: number; key: number } | null>(null);
+
+  const hiresSupported = isImageCaptureSupported();
+
+  useEffect(() => {
+    soundRef.current = soundEnabled;
+  }, [soundEnabled]);
+
+  useEffect(() => {
+    onDetectedRef.current = onDetected;
+  }, [onDetected]);
 
   const stopScanner = useCallback(() => {
-    isStoppingRef.current = true;
-    if (rafRef.current !== null) {
-      cancelAnimationFrame(rafRef.current);
-      rafRef.current = null;
-    }
-    if (zxingControlsRef.current) {
-      try {
-        zxingControlsRef.current.stop();
-      } catch {
-        // ignore
-      }
-      zxingControlsRef.current = null;
-    }
+    stoppingRef.current = true;
+    loopCancelRef.current?.();
+    loopCancelRef.current = null;
     if (streamRef.current) {
       streamRef.current.getTracks().forEach((track) => track.stop());
       streamRef.current = null;
     }
-    if (videoRef.current) {
-      videoRef.current.srcObject = null;
-    }
+    if (videoRef.current) videoRef.current.srcObject = null;
+    setupRef.current = null;
     setTorchOn(false);
     setTorchSupported(false);
     setZoomRange(null);
+    setQuality(null);
+    setElapsed(0);
     setIsScanning(false);
     lastCandidateRef.current = { code: '', count: 0, ts: 0 };
   }, []);
 
-  const handleCandidateCode = useCallback(
-    (rawValue: string, immediate = false) => {
-      const cleaned = cleanIsbn(rawValue);
-      if (!cleaned) return;
+  /** Feed decoded strings through ISBN validation + multi-frame consensus. */
+  const handleTexts = useCallback(
+    (texts: string[], immediate = false) => {
+      if (texts.length === 0) return;
 
-      const isIsbn =
-        (cleaned.length === 13 && isValidIsbn13(cleaned)) ||
-        (cleaned.length === 10 && isValidIsbn10(cleaned));
-
-      if (!isIsbn) {
-        if (cleaned.length >= 8) {
-          setFeedback({ type: 'non-isbn', code: cleaned });
-          if (soundEnabled) playScanWarnBeep();
+      const valid = texts.map(cleanIsbn).find((c) => isIsbnText(c));
+      if (!valid) {
+        const other = cleanIsbn(texts[0]);
+        if (other.length >= 8) {
+          const now = Date.now();
+          const last = lastWarnRef.current;
+          if (last.code !== other || now - last.ts > 2500) {
+            lastWarnRef.current = { code: other, ts: now };
+            setFeedback({ type: 'non-isbn', code: other });
+            if (soundRef.current) playScanWarnBeep();
+          }
         }
         return;
       }
 
       const now = Date.now();
       const prev = lastCandidateRef.current;
+      const required = immediate ? 1 : REQUIRED_HITS;
+      const nextCount = prev.code === valid && now - prev.ts < CONSENSUS_WINDOW_MS ? prev.count + 1 : 1;
+      lastCandidateRef.current = { code: valid, count: nextCount, ts: now };
 
-      // Multi-frame consensus: require 2 consistent reads within 1.8s (or 1 for image upload)
-      const requiredHits = immediate ? 1 : 2;
-      const nextCount = prev.code === cleaned && now - prev.ts < 1800 ? prev.count + 1 : 1;
-      lastCandidateRef.current = { code: cleaned, count: nextCount, ts: now };
-
-      if (nextCount < requiredHits) {
-        setFeedback({
-          type: 'locking',
-          code: cleaned,
-          progress: Math.round((nextCount / requiredHits) * 100),
-        });
+      if (nextCount < required) {
+        setFeedback({ type: 'locking', code: valid, progress: Math.round((nextCount / required) * 100) });
         return;
       }
 
-      // Locked!
-      setFeedback({ type: 'locked', code: cleaned });
-      if (soundEnabled) playScanSuccessBeep();
-      if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+      setFeedback({ type: 'locked', code: valid });
+      if (soundRef.current) playScanSuccessBeep();
+      if ('vibrate' in navigator) {
         try {
           navigator.vibrate([60, 40, 80]);
         } catch {
           // ignore
         }
       }
-
       stopScanner();
-      onDetected(cleaned);
+      onDetectedRef.current(valid);
     },
-    [onDetected, soundEnabled, stopScanner]
+    [stopScanner]
   );
 
-  const inspectTrackCapabilities = useCallback((track: MediaStreamTrack) => {
-    try {
-      const caps = track.getCapabilities?.() as MediaTrackCapabilitiesExt | undefined;
-      if (!caps) return;
+  const startDecodeLoop = useCallback(
+    (video: VideoWithRvfc) => {
+      let attemptIdx = 0;
+      let busy = false;
+      let handle: number | null = null;
+      let timer: number | null = null;
+      let cancelled = false;
 
-      if (caps.torch) {
-        setTorchSupported(true);
-      }
-      if (caps.zoom && caps.zoom.max > caps.zoom.min) {
-        setZoomRange({
-          min: caps.zoom.min,
-          max: Math.min(caps.zoom.max, 5),
-          step: caps.zoom.step || 0.1,
-        });
-        setZoomValue(caps.zoom.min);
-      }
-    } catch {
-      // capabilities not supported on this browser
-    }
-  }, []);
+      const schedule = () => {
+        if (cancelled) return;
+        if ('requestVideoFrameCallback' in video) {
+          handle = video.requestVideoFrameCallback(() => void step());
+        } else {
+          timer = window.setTimeout(() => void step(), 50);
+        }
+      };
+
+      const step = async () => {
+        if (cancelled || stoppingRef.current) return;
+        if (!busy && video.readyState >= 2 && video.videoWidth > 0) {
+          busy = true;
+          try {
+            const attempt = LIVE_ATTEMPTS[attemptIdx++ % LIVE_ATTEMPTS.length];
+            const outcome = await decodeAttempt(video, attempt, true);
+            if (!cancelled && !stoppingRef.current) handleTexts(outcome.texts);
+          } catch {
+            // skip this frame
+          } finally {
+            busy = false;
+          }
+        }
+        schedule();
+      };
+
+      schedule();
+      loopCancelRef.current = () => {
+        cancelled = true;
+        if (handle !== null && 'cancelVideoFrameCallback' in video) video.cancelVideoFrameCallback(handle);
+        if (timer !== null) window.clearTimeout(timer);
+      };
+    },
+    [handleTexts]
+  );
 
   const startScanner = useCallback(
     async (preferredDeviceId?: string) => {
       stopScanner();
-      isStoppingRef.current = false;
+      stoppingRef.current = false;
       setFeedback({ type: 'aiming' });
 
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      if (!navigator.mediaDevices?.getUserMedia) {
         setFeedback({ type: 'error', message: t.scannerNoCamera });
         return;
       }
 
-      const targetDeviceId = preferredDeviceId ?? selectedDeviceId;
-
-      const videoConstraints: MediaTrackConstraints = targetDeviceId
-        ? {
-            deviceId: { exact: targetDeviceId },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          }
-        : {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-          };
+      const wasmReady = initWasmEngine();
 
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          video: videoConstraints,
-          audio: false,
-        });
-
-        if (isStoppingRef.current) {
+        const stream = await openBestStream(preferredDeviceId || selectedDeviceId || undefined);
+        if (stoppingRef.current) {
           stream.getTracks().forEach((tr) => tr.stop());
           return;
         }
-
         streamRef.current = stream;
 
-        // Enumerate cameras once permission is granted
+        const track = stream.getVideoTracks()[0];
+        const setup = await tuneTrack(track, 2);
+        setupRef.current = setup;
+        setTorchSupported(setup.torchSupported);
+        setZoomRange(setup.zoomRange);
+        setZoomValue(setup.initialZoom);
+
+        const settings = track.getSettings();
+        if (settings.deviceId) setSelectedDeviceId(settings.deviceId);
+
         const allDevices = await navigator.mediaDevices.enumerateDevices();
-        const videoDevices = allDevices.filter((d) => d.kind === 'videoinput');
-        setDevices(videoDevices);
+        setDevices(allDevices.filter((d) => d.kind === 'videoinput'));
 
-        const activeTrack = stream.getVideoTracks()[0];
-        if (activeTrack) {
-          const settings = activeTrack.getSettings();
-          if (settings.deviceId) {
-            setSelectedDeviceId(settings.deviceId);
-          }
-          inspectTrackCapabilities(activeTrack);
+        const video = videoRef.current;
+        if (!video) return;
+        video.srcObject = stream;
+        video.setAttribute('playsinline', 'true');
+        await video.play();
+
+        const s = track.getSettings();
+        setResolution(`${video.videoWidth || s.width}×${video.videoHeight || s.height}`);
+
+        const [ok, native] = await Promise.all([wasmReady, getNativeDetector()]);
+        if (!ok && !native) {
+          stopScanner();
+          setFeedback({ type: 'error', message: t.scannerEngineFail });
+          return;
         }
+        setEngineLabel(native ? t.engineNative : t.engineZxing);
 
-        const videoEl = videoRef.current;
-        if (!videoEl) return;
-
-        videoEl.srcObject = stream;
-        videoEl.setAttribute('playsinline', 'true');
-        await videoEl.play();
+        startedAtRef.current = Date.now();
         setIsScanning(true);
-
-        // Check for hardware-accelerated native BarcodeDetector API
-        const BarcodeDetectorAPI = (
-          window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }
-        ).BarcodeDetector;
-
-        let useNative = false;
-        if (BarcodeDetectorAPI) {
-          try {
-            const supported = (await BarcodeDetectorAPI.getSupportedFormats?.()) ?? [];
-            if (supported.includes('ean_13')) {
-              useNative = true;
-            }
-          } catch {
-            useNative = false;
-          }
-        }
-
-        if (useNative && BarcodeDetectorAPI) {
-          setEngine('native');
-          const detector = new BarcodeDetectorAPI({
-            formats: ['ean_13', 'ean_8', 'upc_a', 'code_128'],
-          });
-
-          let lastTick = 0;
-          const scanLoop = async (timestamp: number) => {
-            if (isStoppingRef.current || !videoRef.current) return;
-            if (timestamp - lastTick >= 110 && videoRef.current.readyState >= 2) {
-              lastTick = timestamp;
-              try {
-                const barcodes = await detector.detect(videoRef.current);
-                if (barcodes.length > 0 && !isStoppingRef.current) {
-                  handleCandidateCode(barcodes[0].rawValue);
-                }
-              } catch {
-                // frame decode skipped
-              }
-            }
-            if (!isStoppingRef.current) {
-              rafRef.current = requestAnimationFrame(scanLoop);
-            }
-          };
-
-          rafRef.current = requestAnimationFrame(scanLoop);
-        } else {
-          setEngine('zxing');
-          const reader = createZxingReader();
-          const controls = await reader.decodeFromStream(stream, videoEl, (result) => {
-            if (result && !isStoppingRef.current) {
-              handleCandidateCode(result.getText());
-            }
-          });
-          zxingControlsRef.current = controls;
-        }
+        startDecodeLoop(video);
       } catch (err) {
         stopScanner();
         const name = err instanceof DOMException ? err.name : '';
@@ -324,10 +288,12 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
       }
     },
     [
-      handleCandidateCode,
-      inspectTrackCapabilities,
       selectedDeviceId,
+      startDecodeLoop,
       stopScanner,
+      t.engineNative,
+      t.engineZxing,
+      t.scannerEngineFail,
       t.scannerErrorGeneric,
       t.scannerNoCamera,
       t.scannerPermissionDenied,
@@ -335,105 +301,133 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   );
 
   useEffect(() => {
-    if (autoStart) {
-      startScanner();
-    }
-    return () => {
-      stopScanner();
-    };
+    void initWasmEngine(); // warm the WASM module while the user is on the page
+    if (autoStart) void startScanner();
+    return () => stopScanner();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  // Focus / exposure probe + elapsed timer for contextual hints
+  useEffect(() => {
+    if (!isScanning) return;
+    const id = window.setInterval(() => {
+      const video = videoRef.current;
+      if (video) setQuality(measureQuality(video));
+      setElapsed(Math.round((Date.now() - startedAtRef.current) / 1000));
+    }, 600);
+    return () => window.clearInterval(id);
+  }, [isScanning]);
+
+  // Auto zoom sweep: if nothing is read, walk through useful zoom levels
+  useEffect(() => {
+    if (!isScanning || !autoZoom || !zoomRange) return;
+    const levels = [2, 3, 4, 1.5, 1].filter((z) => z >= zoomRange.min && z <= zoomRange.max);
+    if (levels.length < 2) return;
+    let idx = 0;
+    const id = window.setInterval(() => {
+      const track = streamRef.current?.getVideoTracks()[0];
+      if (!track) return;
+      idx = (idx + 1) % levels.length;
+      const next = levels[idx];
+      setZoomValue(next);
+      void setZoom(track, next);
+    }, 4000);
+    return () => window.clearInterval(id);
+  }, [isScanning, autoZoom, zoomRange]);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
     if (!track || !torchSupported) return;
     const next = !torchOn;
-    try {
-      await track.applyConstraints({
-        advanced: [{ torch: next } as MediaTrackConstraintSet],
-      });
-      setTorchOn(next);
-    } catch {
-      // ignore if unsupported
-    }
+    if (await setTorch(track, next)) setTorchOn(next);
   };
 
-  const handleZoomChange = async (nextZoom: number) => {
-    setZoomValue(nextZoom);
+  const handleZoomChange = async (value: number) => {
+    setAutoZoom(false);
+    setZoomValue(value);
     const track = streamRef.current?.getVideoTracks()[0];
-    if (!track || !zoomRange) return;
-    try {
-      await track.applyConstraints({
-        advanced: [{ zoom: nextZoom } as MediaTrackConstraintSet],
-      });
-    } catch {
-      // ignore
-    }
+    if (track) await setZoom(track, value);
   };
 
   const handleSwitchCamera = () => {
     if (devices.length < 2) return;
     const idx = devices.findIndex((d) => d.deviceId === selectedDeviceId);
-    const nextDevice = devices[(idx + 1) % devices.length];
-    if (nextDevice) {
-      setSelectedDeviceId(nextDevice.deviceId);
-      if (isScanning) {
-        startScanner(nextDevice.deviceId);
-      }
+    const next = devices[(idx + 1) % devices.length];
+    if (next) {
+      setSelectedDeviceId(next.deviceId);
+      if (isScanning) void startScanner(next.deviceId);
     }
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleViewportTap = (e: React.MouseEvent<HTMLDivElement>) => {
+    const setup = setupRef.current;
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!isScanning || !setup || !track || !setup.focusSupported) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (e.clientX - rect.left) / rect.width;
+    const y = (e.clientY - rect.top) / rect.height;
+    setFocusRing({ x: e.clientX - rect.left, y: e.clientY - rect.top, key: Date.now() });
+    void focusAt(track, setup, Math.min(1, Math.max(0, x)), Math.min(1, Math.max(0, y)));
+  };
+
+  const decodeBlob = useCallback(
+    async (blob: Blob) => {
+      const bitmap = await blobToBitmap(blob);
+      try {
+        await initWasmEngine();
+        const hit = await decodeStillDeep(bitmap, (text) => isIsbnText(text));
+        if (hit) {
+          handleTexts([hit], true);
+        } else {
+          setFeedback({ type: 'error', message: t.scannerNoBarcodeInImage });
+        }
+      } finally {
+        bitmap.close();
+      }
+    },
+    [handleTexts, t.scannerNoBarcodeInImage]
+  );
+
+  const handleImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
-
     setIsProcessingImage(true);
     setFeedback({ type: 'idle' });
-
-    const objectUrl = URL.createObjectURL(file);
     try {
-      let decoded: string | null = null;
-
-      // Try native BarcodeDetector first if available
-      const BarcodeDetectorAPI = (
-        window as unknown as { BarcodeDetector?: BarcodeDetectorCtor }
-      ).BarcodeDetector;
-
-      if (BarcodeDetectorAPI) {
-        try {
-          const bitmap = await createImageBitmap(file);
-          const detector = new BarcodeDetectorAPI({
-            formats: ['ean_13', 'ean_8', 'upc_a', 'code_128'],
-          });
-          const results = await detector.detect(bitmap);
-          bitmap.close();
-          if (results.length > 0) {
-            decoded = results[0].rawValue;
-          }
-        } catch {
-          // fallback to ZXing
-        }
-      }
-
-      if (!decoded) {
-        const reader = createZxingReader();
-        const result = await reader.decodeFromImageUrl(objectUrl);
-        decoded = result.getText();
-      }
-
-      if (decoded) {
-        handleCandidateCode(decoded, true);
-      } else {
-        setFeedback({ type: 'error', message: t.scannerNoBarcodeInImage });
-      }
+      await decodeBlob(file);
     } catch {
       setFeedback({ type: 'error', message: t.scannerNoBarcodeInImage });
     } finally {
-      URL.revokeObjectURL(objectUrl);
       setIsProcessingImage(false);
     }
   };
+
+  const handleHiresCapture = async () => {
+    const track = streamRef.current?.getVideoTracks()[0];
+    if (!track) return;
+    setIsHiresBusy(true);
+    try {
+      const blob = await takeHiResPhoto(track);
+      if (!blob) {
+        setFeedback({ type: 'error', message: t.scannerNoBarcodeInImage });
+        return;
+      }
+      await decodeBlob(blob);
+    } catch {
+      setFeedback({ type: 'error', message: t.scannerNoBarcodeInImage });
+    } finally {
+      setIsHiresBusy(false);
+    }
+  };
+
+  // Contextual hint (heuristic guidance, never affects acceptance of a code)
+  let hint = t.scannerAimHint;
+  if (isScanning && elapsed >= HINT_AFTER_SECONDS && quality) {
+    if (quality.brightness < 55) hint = t.scannerHintDark;
+    else if (quality.sharpness < 14) hint = t.scannerHintBlurry;
+    else if (setupRef.current?.focusSupported) hint = t.scannerHintTapFocus;
+  }
 
   return (
     <section className="scanner-card" aria-label={t.scannerTitle}>
@@ -443,21 +437,25 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
           <p className="scanner-subtitle">{t.scannerSubtitle}</p>
         </div>
         {isScanning && (
-          <span className="engine-badge" title="Active Decode Engine">
-            <Cpu size={14} />
-            {engine === 'native' ? t.engineNative : t.engineZxing}
-          </span>
+          <div className="scanner-chips">
+            <span className="engine-badge" title="Active decode engine">
+              <Cpu size={14} />
+              {engineLabel}
+            </span>
+            {resolution && (
+              <span className="engine-badge neutral" title={t.resolutionLabel}>
+                {resolution}
+              </span>
+            )}
+          </div>
         )}
       </div>
 
-      <div className={`scanner-viewport ${isScanning ? 'is-active' : ''}`}>
-        <video
-          ref={videoRef}
-          className="scanner-video"
-          muted
-          playsInline
-          autoPlay
-        />
+      <div
+        className={`scanner-viewport ${isScanning ? 'is-active' : ''}`}
+        onClick={handleViewportTap}
+      >
+        <video ref={videoRef} className="scanner-video" muted playsInline autoPlay />
 
         {isScanning ? (
           <div className="scanner-hud" aria-hidden="true">
@@ -474,9 +472,16 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                   {t.scannerLocking} ({feedback.progress}%)
                 </span>
               ) : (
-                <span>{t.scannerAimHint}</span>
+                <span>{hint}</span>
               )}
             </div>
+            {focusRing && (
+              <span
+                key={focusRing.key}
+                className="focus-ring"
+                style={{ left: focusRing.x, top: focusRing.y }}
+              />
+            )}
           </div>
         ) : (
           <div className="scanner-placeholder">
@@ -488,7 +493,6 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
         )}
       </div>
 
-      {/* Feedback Banner */}
       {feedback.type === 'locked' && (
         <div className="scanner-alert success" role="status">
           <CheckCircle2 size={18} />
@@ -497,14 +501,12 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
           </span>
         </div>
       )}
-
       {feedback.type === 'non-isbn' && (
         <div className="scanner-alert warn" role="status">
           <AlertTriangle size={18} />
           <span>{t.scannerNonIsbn.replace('{code}', feedback.code)}</span>
         </div>
       )}
-
       {feedback.type === 'error' && (
         <div className="scanner-alert error" role="alert">
           <AlertTriangle size={18} />
@@ -512,27 +514,28 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
         </div>
       )}
 
-      {/* Primary Controls */}
       <div className="scanner-controls">
         {!isScanning ? (
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => startScanner()}
-          >
+          <button type="button" className="btn btn-primary" onClick={() => void startScanner()}>
             <Camera size={18} />
             {t.startCamera}
           </button>
         ) : (
-          <button
-            type="button"
-            className="btn btn-danger"
-            onClick={stopScanner}
-          >
+          <button type="button" className="btn btn-danger" onClick={stopScanner}>
             <CameraOff size={18} />
             {t.stopCamera}
           </button>
         )}
+
+        <button
+          type="button"
+          className="btn btn-secondary"
+          onClick={() => captureInputRef.current?.click()}
+          disabled={isProcessingImage}
+        >
+          <Smartphone size={18} />
+          {t.nativeCamera}
+        </button>
 
         <button
           type="button"
@@ -548,18 +551,34 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
           ref={fileInputRef}
           type="file"
           accept="image/*"
-          onChange={handleImageUpload}
+          onChange={handleImageFile}
           className="sr-only"
           aria-label={t.uploadImage}
         />
+        <input
+          ref={captureInputRef}
+          type="file"
+          accept="image/*"
+          capture="environment"
+          onChange={handleImageFile}
+          className="sr-only"
+          aria-label={t.nativeCamera}
+        />
 
-        {isScanning && devices.length > 1 && (
+        {isScanning && hiresSupported && (
           <button
             type="button"
             className="btn btn-ghost"
-            onClick={handleSwitchCamera}
-            title={t.switchCamera}
+            onClick={() => void handleHiresCapture()}
+            disabled={isHiresBusy}
           >
+            <Aperture size={17} />
+            <span>{isHiresBusy ? t.hiresCapturing : t.hiresCapture}</span>
+          </button>
+        )}
+
+        {isScanning && devices.length > 1 && (
+          <button type="button" className="btn btn-ghost" onClick={handleSwitchCamera} title={t.switchCamera}>
             <RefreshCw size={17} />
             <span>{t.switchCamera}</span>
           </button>
@@ -569,7 +588,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
           <button
             type="button"
             className={`btn btn-ghost ${torchOn ? 'is-toggled' : ''}`}
-            onClick={toggleTorch}
+            onClick={() => void toggleTorch()}
           >
             <Flashlight size={17} />
             <span>{torchOn ? t.torchOn : t.torchOff}</span>
@@ -587,24 +606,43 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
         </button>
       </div>
 
-      {/* Zoom & Camera Selector Row */}
-      {isScanning && (zoomRange || devices.length > 1) && (
+      {isScanning && (zoomRange || devices.length > 1 || quality) && (
         <div className="scanner-pro-bar">
           {zoomRange && (
-            <label className="zoom-control">
-              <span className="pro-label">
+            <div className="zoom-control">
+              <label className="pro-label" htmlFor="zoom-range">
                 <ZoomIn size={15} />
                 {t.zoomLabel}: {zoomValue.toFixed(1)}x
-              </span>
+              </label>
               <input
+                id="zoom-range"
                 type="range"
                 min={zoomRange.min}
                 max={zoomRange.max}
                 step={zoomRange.step}
                 value={zoomValue}
-                onChange={(e) => handleZoomChange(parseFloat(e.target.value))}
+                onChange={(e) => void handleZoomChange(parseFloat(e.target.value))}
               />
-            </label>
+              <button
+                type="button"
+                className={`btn btn-ghost btn-sm ${autoZoom ? 'is-toggled' : ''}`}
+                onClick={() => setAutoZoom((v) => !v)}
+              >
+                {autoZoom ? t.autoZoomOn : t.autoZoomOff}
+              </button>
+            </div>
+          )}
+
+          {quality && (
+            <div className="sharpness-meter" title={t.sharpnessLabel}>
+              <span className="pro-label">{t.sharpnessLabel}</span>
+              <span className="meter-track">
+                <span
+                  className="meter-fill"
+                  style={{ width: `${Math.round(quality.sharpness)}%` }}
+                />
+              </span>
+            </div>
           )}
 
           {devices.length > 1 && (
@@ -614,7 +652,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                 value={selectedDeviceId}
                 onChange={(e) => {
                   setSelectedDeviceId(e.target.value);
-                  startScanner(e.target.value);
+                  void startScanner(e.target.value);
                 }}
               >
                 {devices.map((d, i) => (

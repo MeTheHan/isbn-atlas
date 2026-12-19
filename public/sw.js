@@ -1,5 +1,5 @@
-const CACHE_VERSION = 'isbn-atlas-v1';
-const RUNTIME_CACHE = 'isbn-atlas-runtime-v1';
+const CACHE_VERSION = 'isbn-atlas-v2';
+const RUNTIME_CACHE = 'isbn-atlas-runtime-v2';
 
 self.addEventListener('install', (event) => {
   const scopeUrl = new URL(self.registration.scope);

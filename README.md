@@ -1,4 +1,4 @@
-<div align="center">
+﻿<div align="center">
 
 <img src="./assets/header.svg" alt="ISBN Atlas — Precision Optical ISBN Scanner & Edition Inspector" width="100%" />
 
@@ -59,7 +59,7 @@ Looking up a book's exact **edition / printing record**, publisher, and ISBN bre
 
 | Capability | ISBN Atlas | Generic Barcode Scanners | Single-Catalog Web Lookups | Bookstore Apps |
 | --- | :---: | :---: | :---: | :---: |
-| **Dual-Engine Camera Scanner** (`BarcodeDetector` + ZXing) | ✅ | ⚠️ Varies | ❌ | ✅ |
+| **Hybrid Camera Scanner** (`BarcodeDetector` + ZXing-C++ WASM) | ✅ | ⚠️ Varies | ❌ | ✅ |
 | **Multi-Frame Consensus & Mod-10 ISBN Filter** | ✅ | ❌ Accepts non-books | ❌ | ⚠️ Basic |
 | **Parallel Multi-Catalog Merge** (Google Books + Open Library) | ✅ | ❌ | ❌ Single source | ❌ Store-locked |
 | **Offline ISBN-10 ↔ 13 Conversion & Regional Anatomy** | ✅ | ❌ | ⚠️ Partial | ❌ |
@@ -76,7 +76,7 @@ Looking up a book's exact **edition / printing record**, publisher, and ISBN bre
     <td width="50%" valign="top">
       <h3>📷 Precision Dual-Engine Scanner</h3>
       <p>
-        Automatically selects the hardware-accelerated native <code>BarcodeDetector</code> API on supported browsers and falls back to <code>@zxing/browser</code> (<code>EAN-13</code>, <code>EAN-8</code>, <code>UPC-A</code>, <code>CODE-128</code> with <code>TRY_HARDER</code>). Features multi-frame consensus locking, non-book barcode rejection, camera switching, torch, digital zoom, synthesized Web Audio beep, haptics, and photo upload decoding.
+        Opens the camera at the highest resolution the device offers (4K &rarr; 1080p &rarr; 720p), enables continuous autofocus, defaults to 2x zoom with an auto-zoom sweep, and supports tap-to-focus where the browser exposes it. Frames are decoded at native resolution from a centre crop plus the full frame, with grayscale/contrast/sharpen preprocessing, using the native <code>BarcodeDetector</code> where available and a self-hosted <strong>ZXing-C++ (WebAssembly)</strong> engine everywhere else, including iOS Safari. Multi-frame consensus locking, non-book barcode rejection, live sharpness and lighting hints, torch, hi-res still capture (Android), native phone-camera capture, and deep tiled photo decoding.
       </p>
     </td>
     <td width="50%" valign="top">
@@ -111,9 +111,9 @@ flowchart TD
     User["Reader / Collector (Desktop, iOS PWA, Android)"] --> InputChoice{"Input Mode"}
 
     InputChoice -- "Live Camera / Photo" --> Scanner["BarcodeScanner.tsx"]
-    Scanner --> EngineCheck{"BarcodeDetector API?"}
-    EngineCheck -- "Supported (Chromium/Android)" --> Native["Native BarcodeDetector"]
-    EngineCheck -- "Fallback (Safari/Firefox)" --> ZXing["@zxing/browser (TRY_HARDER)"]
+    Scanner --> EngineCheck{"BarcodeDetector available?"}
+    EngineCheck -- "Yes (Chromium/Android)" --> Native["Native BarcodeDetector on ROI crop"]
+    EngineCheck -- "Always" --> ZXing["ZXing-C++ WASM + preprocessing (ROI, full frame, enhanced)"]
     Native & ZXing --> Filter["Multi-Frame Consensus & Mod-10 ISBN Filter"]
 
     InputChoice -- "Manual Entry / Sample Chip" --> Parser
