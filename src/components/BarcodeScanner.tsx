@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Activity,
   Aperture,
   Camera,
   CameraOff,
@@ -46,20 +47,32 @@ interface BarcodeScannerProps {
 type ScanFeedback =
   | { type: 'idle' }
   | { type: 'aiming' }
-  | { type: 'locking'; code: string; progress: number }
   | { type: 'locked'; code: string }
   | { type: 'non-isbn'; code: string }
   | { type: 'error'; message: string };
 
-type VideoWithRvfc = HTMLVideoElement;
+interface ScanStats {
+  ms: number;
+  frames: number;
+  lastRaw: string;
+}
 
-const REQUIRED_HITS = 2;
-const CONSENSUS_WINDOW_MS = 2200;
-const HINT_AFTER_SECONDS = 3;
+const HINT_AFTER_SECONDS = 4;
 
-function isIsbnText(text: string): boolean {
+/**
+ * Extract a valid ISBN-13 or ISBN-10 from raw barcode text.
+ * Handles Bookland EAN-13+2 / EAN-13+5 price add-on barcodes (15 or 18 digits)
+ * by checking the leading 13 digits when starting with 978/979.
+ */
+function extractValidIsbn(text: string): string | null {
   const c = cleanIsbn(text);
-  return (c.length === 13 && isValidIsbn13(c)) || (c.length === 10 && isValidIsbn10(c));
+  if (c.length === 13 && isValidIsbn13(c)) return c;
+  if ((c.length === 15 || c.length === 18) && (c.startsWith('978') || c.startsWith('979'))) {
+    const head13 = c.slice(0, 13);
+    if (isValidIsbn13(head13)) return head13;
+  }
+  if (c.length === 10 && isValidIsbn10(c)) return c;
+  return null;
 }
 
 export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
@@ -67,7 +80,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   onDetected,
   autoStart = false,
 }) => {
-  const videoRef = useRef<VideoWithRvfc | null>(null);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const captureInputRef = useRef<HTMLInputElement | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
@@ -75,11 +88,6 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   const loopCancelRef = useRef<(() => void) | null>(null);
   const stoppingRef = useRef(false);
   const startedAtRef = useRef(0);
-  const lastCandidateRef = useRef<{ code: string; count: number; ts: number }>({
-    code: '',
-    count: 0,
-    ts: 0,
-  });
   const lastWarnRef = useRef<{ code: string; ts: number }>({ code: '', ts: 0 });
   const soundRef = useRef(true);
   const onDetectedRef = useRef(onDetected);
@@ -94,8 +102,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   const [torchOn, setTorchOn] = useState(false);
   const [zoomRange, setZoomRange] = useState<{ min: number; max: number; step: number } | null>(null);
   const [zoomValue, setZoomValue] = useState(1);
-  const [autoZoom, setAutoZoom] = useState(true);
   const [soundEnabled, setSoundEnabled] = useState(true);
+  const [showDebug, setShowDebug] = useState(false);
+  const [stats, setStats] = useState<ScanStats>({ ms: 0, frames: 0, lastRaw: '' });
   const [feedback, setFeedback] = useState<ScanFeedback>({ type: 'idle' });
   const [resolution, setResolution] = useState('');
   const [quality, setQuality] = useState<FrameQuality | null>(null);
@@ -128,15 +137,18 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
     setQuality(null);
     setElapsed(0);
     setIsScanning(false);
-    lastCandidateRef.current = { code: '', count: 0, ts: 0 };
   }, []);
 
-  /** Feed decoded strings through ISBN validation + multi-frame consensus. */
+  /**
+   * Lock immediately on the first mathematically valid ISBN-13 / ISBN-10 read.
+   * EAN-13 has built-in guard patterns + parity encoding + Mod-10 checksum + 978/979 prefix,
+   * so requiring multiple hits only slows down real-world mobile scanning.
+   */
   const handleTexts = useCallback(
-    (texts: string[], immediate = false) => {
+    (texts: string[]) => {
       if (texts.length === 0) return;
 
-      const valid = texts.map(cleanIsbn).find((c) => isIsbnText(c));
+      const valid = texts.map(extractValidIsbn).find((v): v is string => v !== null);
       if (!valid) {
         const other = cleanIsbn(texts[0]);
         if (other.length >= 8) {
@@ -148,17 +160,6 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
             if (soundRef.current) playScanWarnBeep();
           }
         }
-        return;
-      }
-
-      const now = Date.now();
-      const prev = lastCandidateRef.current;
-      const required = immediate ? 1 : REQUIRED_HITS;
-      const nextCount = prev.code === valid && now - prev.ts < CONSENSUS_WINDOW_MS ? prev.count + 1 : 1;
-      lastCandidateRef.current = { code: valid, count: nextCount, ts: now };
-
-      if (nextCount < required) {
-        setFeedback({ type: 'locking', code: valid, progress: Math.round((nextCount / required) * 100) });
         return;
       }
 
@@ -178,8 +179,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   );
 
   const startDecodeLoop = useCallback(
-    (video: VideoWithRvfc) => {
+    (video: HTMLVideoElement) => {
       let attemptIdx = 0;
+      let frameCount = 0;
       let busy = false;
       let handle: number | null = null;
       let timer: number | null = null;
@@ -190,7 +192,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
         if ('requestVideoFrameCallback' in video) {
           handle = video.requestVideoFrameCallback(() => void step());
         } else {
-          timer = window.setTimeout(() => void step(), 50);
+          timer = window.setTimeout(() => void step(), 35);
         }
       };
 
@@ -201,9 +203,19 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
           try {
             const attempt = LIVE_ATTEMPTS[attemptIdx++ % LIVE_ATTEMPTS.length];
             const outcome = await decodeAttempt(video, attempt, true);
-            if (!cancelled && !stoppingRef.current) handleTexts(outcome.texts);
+            frameCount++;
+            if (frameCount % 3 === 0 || outcome.texts.length > 0) {
+              setStats({
+                ms: outcome.durationMs,
+                frames: frameCount,
+                lastRaw: outcome.texts[0] ?? '',
+              });
+            }
+            if (!cancelled && !stoppingRef.current && outcome.texts.length > 0) {
+              handleTexts(outcome.texts);
+            }
           } catch {
-            // skip this frame
+            // skip frame
           } finally {
             busy = false;
           }
@@ -214,7 +226,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
       schedule();
       loopCancelRef.current = () => {
         cancelled = true;
-        if (handle !== null && 'cancelVideoFrameCallback' in video) video.cancelVideoFrameCallback(handle);
+        if (handle !== null && 'cancelVideoFrameCallback' in video) {
+          video.cancelVideoFrameCallback(handle);
+        }
         if (timer !== null) window.clearTimeout(timer);
       };
     },
@@ -226,6 +240,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
       stopScanner();
       stoppingRef.current = false;
       setFeedback({ type: 'aiming' });
+      setStats({ ms: 0, frames: 0, lastRaw: '' });
 
       if (!navigator.mediaDevices?.getUserMedia) {
         setFeedback({ type: 'error', message: t.scannerNoCamera });
@@ -243,7 +258,8 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
         streamRef.current = stream;
 
         const track = stream.getVideoTracks()[0];
-        const setup = await tuneTrack(track, 2);
+        // Start at native 1.0x optical zoom so close-up autofocus works reliably
+        const setup = await tuneTrack(track, 1);
         setupRef.current = setup;
         setTorchSupported(setup.torchSupported);
         setZoomRange(setup.zoomRange);
@@ -301,7 +317,7 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   );
 
   useEffect(() => {
-    void initWasmEngine(); // warm the WASM module while the user is on the page
+    void initWasmEngine();
     if (autoStart) void startScanner();
     return () => stopScanner();
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -314,26 +330,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
       const video = videoRef.current;
       if (video) setQuality(measureQuality(video));
       setElapsed(Math.round((Date.now() - startedAtRef.current) / 1000));
-    }, 600);
+    }, 800);
     return () => window.clearInterval(id);
   }, [isScanning]);
-
-  // Auto zoom sweep: if nothing is read, walk through useful zoom levels
-  useEffect(() => {
-    if (!isScanning || !autoZoom || !zoomRange) return;
-    const levels = [2, 3, 4, 1.5, 1].filter((z) => z >= zoomRange.min && z <= zoomRange.max);
-    if (levels.length < 2) return;
-    let idx = 0;
-    const id = window.setInterval(() => {
-      const track = streamRef.current?.getVideoTracks()[0];
-      if (!track) return;
-      idx = (idx + 1) % levels.length;
-      const next = levels[idx];
-      setZoomValue(next);
-      void setZoom(track, next);
-    }, 4000);
-    return () => window.clearInterval(id);
-  }, [isScanning, autoZoom, zoomRange]);
 
   const toggleTorch = async () => {
     const track = streamRef.current?.getVideoTracks()[0];
@@ -343,7 +342,6 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
   };
 
   const handleZoomChange = async (value: number) => {
-    setAutoZoom(false);
     setZoomValue(value);
     const track = streamRef.current?.getVideoTracks()[0];
     if (track) await setZoom(track, value);
@@ -375,9 +373,9 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
       const bitmap = await blobToBitmap(blob);
       try {
         await initWasmEngine();
-        const hit = await decodeStillDeep(bitmap, (text) => isIsbnText(text));
+        const hit = await decodeStillDeep(bitmap, (text) => extractValidIsbn(text) !== null);
         if (hit) {
-          handleTexts([hit], true);
+          handleTexts([hit]);
         } else {
           setFeedback({ type: 'error', message: t.scannerNoBarcodeInImage });
         }
@@ -421,13 +419,16 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
     }
   };
 
-  // Contextual hint (heuristic guidance, never affects acceptance of a code)
   let hint = t.scannerAimHint;
   if (isScanning && elapsed >= HINT_AFTER_SECONDS && quality) {
     if (quality.brightness < 55) hint = t.scannerHintDark;
     else if (quality.sharpness < 14) hint = t.scannerHintBlurry;
     else if (setupRef.current?.focusSupported) hint = t.scannerHintTapFocus;
   }
+
+  const zoomPresets = zoomRange
+    ? [1, 1.5, 2].filter((z) => z >= zoomRange.min && z <= zoomRange.max)
+    : [];
 
   return (
     <section className="scanner-card" aria-label={t.scannerTitle}>
@@ -467,14 +468,14 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
               <div className="laser-line" />
             </div>
             <div className="hud-status-pill">
-              {feedback.type === 'locking' ? (
-                <span>
-                  {t.scannerLocking} ({feedback.progress}%)
-                </span>
-              ) : (
-                <span>{hint}</span>
-              )}
+              <span>{hint}</span>
             </div>
+            {showDebug && (
+              <div className="hud-debug-pill">
+                {stats.ms}ms · #{stats.frames} · {resolution || '—'}
+                {stats.lastRaw ? ` · ${stats.lastRaw}` : ''}
+              </div>
+            )}
             {focusRing && (
               <span
                 key={focusRing.key}
@@ -604,6 +605,18 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
           {soundEnabled ? <Volume2 size={17} /> : <VolumeX size={17} />}
           <span>{soundEnabled ? t.soundOn : t.soundOff}</span>
         </button>
+
+        {isScanning && (
+          <button
+            type="button"
+            className={`btn btn-ghost ${showDebug ? 'is-toggled' : ''}`}
+            onClick={() => setShowDebug((v) => !v)}
+            title="Diagnostics"
+          >
+            <Activity size={17} />
+            <span>HUD</span>
+          </button>
+        )}
       </div>
 
       {isScanning && (zoomRange || devices.length > 1 || quality) && (
@@ -623,13 +636,20 @@ export const BarcodeScanner: React.FC<BarcodeScannerProps> = ({
                 value={zoomValue}
                 onChange={(e) => void handleZoomChange(parseFloat(e.target.value))}
               />
-              <button
-                type="button"
-                className={`btn btn-ghost btn-sm ${autoZoom ? 'is-toggled' : ''}`}
-                onClick={() => setAutoZoom((v) => !v)}
-              >
-                {autoZoom ? t.autoZoomOn : t.autoZoomOff}
-              </button>
+              {zoomPresets.length > 1 && (
+                <div className="zoom-presets">
+                  {zoomPresets.map((z) => (
+                    <button
+                      key={z}
+                      type="button"
+                      className={`btn btn-ghost btn-sm ${Math.abs(zoomValue - z) < 0.15 ? 'is-toggled' : ''}`}
+                      onClick={() => void handleZoomChange(z)}
+                    >
+                      {z}x
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           )}
 

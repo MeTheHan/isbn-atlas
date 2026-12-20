@@ -20,8 +20,9 @@ export interface CameraSetup {
 const FACING_DEFAULT = { facingMode: { ideal: 'environment' } } as const;
 
 /**
- * Open the rear camera at the highest resolution the device offers.
- * Tiny ISBN barcodes need pixels: 4K -> 1080p -> 720p fallback ladder.
+ * Open the rear camera at crisp 1080p @ 30fps (falling back to 720p).
+ * 1080p is the sweet spot for live barcode scanning: sharp enough for tiny
+ * book barcodes while keeping mobile autofocus responsive and frame decode fast.
  */
 export async function openBestStream(deviceId?: string): Promise<MediaStream> {
   const facing: MediaTrackConstraints = deviceId
@@ -29,9 +30,9 @@ export async function openBestStream(deviceId?: string): Promise<MediaStream> {
     : { ...FACING_DEFAULT };
 
   const tiers: MediaTrackConstraints[] = [
-    { width: { ideal: 3840 }, height: { ideal: 2160 }, frameRate: { ideal: 30 } },
     { width: { ideal: 1920 }, height: { ideal: 1080 }, frameRate: { ideal: 30 } },
-    { width: { ideal: 1280 }, height: { ideal: 720 } },
+    { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
+    {},
   ];
 
   let lastError: unknown = null;
@@ -62,10 +63,10 @@ async function applyOne(track: MediaStreamTrack, constraint: Record<string, unkn
 }
 
 /**
- * Best-effort camera tuning. Every constraint is applied independently so one
- * unsupported setting (common on iOS) never blocks the others.
+ * Best-effort camera tuning. Starts at native 1x optical zoom so close-up
+ * autofocus works reliably; users can tap 1.5x/2x or drag the zoom slider.
  */
-export async function tuneTrack(track: MediaStreamTrack, defaultZoom = 2): Promise<CameraSetup> {
+export async function tuneTrack(track: MediaStreamTrack, defaultZoom = 1): Promise<CameraSetup> {
   let caps: TrackCaps = {};
   try {
     caps = (track.getCapabilities?.() ?? {}) as unknown as TrackCaps;
@@ -84,12 +85,14 @@ export async function tuneTrack(track: MediaStreamTrack, defaultZoom = 2): Promi
   if (caps.zoom && caps.zoom.max > caps.zoom.min) {
     zoomRange = {
       min: caps.zoom.min,
-      max: Math.min(caps.zoom.max, 6),
+      max: Math.min(caps.zoom.max, 5),
       step: caps.zoom.step || 0.1,
     };
     initialZoom = Math.min(zoomRange.max, Math.max(zoomRange.min, defaultZoom));
-    const ok = await applyOne(track, { zoom: initialZoom });
-    if (!ok) initialZoom = zoomRange.min;
+    if (defaultZoom !== zoomRange.min) {
+      const ok = await applyOne(track, { zoom: initialZoom });
+      if (!ok) initialZoom = zoomRange.min;
+    }
   }
 
   return {
@@ -124,7 +127,6 @@ export async function focusAt(
     pointsOfInterest: [{ x, y }],
   });
   if (!withPoi) {
-    // Some devices reject pointsOfInterest: toggle mode to force a refocus
     await applyOne(track, { focusMode: mode });
   }
   if (mode === 'single-shot') {

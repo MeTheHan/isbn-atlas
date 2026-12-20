@@ -1125,6 +1125,30 @@ body {
   flex-wrap: wrap;
 }
 
+.zoom-presets {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.hud-debug-pill {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  background: rgba(16, 18, 22, 0.82);
+  color: #a7f3d0;
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  padding: 5px 10px;
+  border-radius: 8px;
+  backdrop-filter: blur(6px);
+}
+
+@media (max-width: 600px) {
+  .scanner-viewport {
+    aspect-ratio: 4 / 3;
+  }
+}
+
 /* History */
 .history-card {
   background: var(--surface);

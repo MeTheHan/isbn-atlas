@@ -33,10 +33,12 @@ export interface DecodeAttempt {
   enhance: boolean;
   binarizer: Binarizer;
   tryDownscale: boolean;
+  tryInvert?: boolean;
+  minLineCount?: number;
   /** Longest side cap for the working canvas (pixels). */
   maxSide: number;
-  /** Optional upscale factor for sub-2px-module barcodes (still capped by maxSide). */
-  upscale?: number;
+  /** If true, try native BarcodeDetector directly on video without WASM fallback on this tick. */
+  nativeOnly?: boolean;
 }
 
 /* ------------------------------------------------------------------ */
@@ -75,7 +77,9 @@ const READ_FORMATS: NonNullable<ReaderOptions['formats']> = [
 async function decodeImageDataWasm(
   imageData: ImageData,
   binarizer: Binarizer,
-  tryDownscale: boolean
+  tryDownscale: boolean,
+  tryInvert = false,
+  minLineCount = 2
 ): Promise<string[]> {
   const ok = await initWasmEngine();
   if (!ok) return [];
@@ -83,12 +87,11 @@ async function decodeImageDataWasm(
     formats: READ_FORMATS,
     tryHarder: true,
     tryRotate: true,
-    tryInvert: false,
+    tryInvert,
     tryDownscale,
-    // Tiny / blurry book barcodes: accept a single clean scan line.
-    // The ISBN checksum + multi-frame consensus guard against false hits.
-    minLineCount: 1,
-    maxNumberOfSymbols: 2,
+    eanAddOnSymbol: 'Ignore',
+    minLineCount,
+    maxNumberOfSymbols: 3,
     binarizer,
   });
   return results.filter((r) => r.isValid && r.text).map((r) => r.text);
@@ -147,12 +150,11 @@ export function sourceSize(src: DrawableSource): SourceSize {
   return { width: src.width, height: src.height };
 }
 
-/** Crop `region` out of `src` at (up to) native resolution into the work canvas. */
+/** Crop `region` out of `src` capped at `maxSide` for fast, crisp decoding. */
 export function cropToCanvas(
   src: DrawableSource,
   region: Region,
-  maxSide: number,
-  upscale = 1
+  maxSide: number
 ): HTMLCanvasElement | null {
   const { width, height } = sourceSize(src);
   if (!width || !height) return null;
@@ -163,7 +165,7 @@ export function cropToCanvas(
   const sh = Math.min(height - sy, Math.round(region.h * height));
   if (sw < 16 || sh < 16) return null;
 
-  const scale = Math.min(upscale, maxSide / Math.max(sw, sh));
+  const scale = Math.min(1, maxSide / Math.max(sw, sh));
   const dw = Math.max(16, Math.round(sw * scale));
   const dh = Math.max(16, Math.round(sh * scale));
 
@@ -171,14 +173,14 @@ export function cropToCanvas(
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;
   ctx.imageSmoothingEnabled = true;
-  ctx.imageSmoothingQuality = 'high';
+  ctx.imageSmoothingQuality = 'medium';
   ctx.drawImage(src, sx, sy, sw, sh, 0, 0, dw, dh);
   return canvas;
 }
 
 /**
- * Grayscale -> percentile contrast stretch -> light unsharp (3x3).
- * Helps with glossy covers, low light and slightly soft focus.
+ * Fast grayscale + percentile contrast stretch + light unsharp (3x3).
+ * Helps with glossy book covers, low light, and slightly soft focus.
  */
 export function enhanceInPlace(imageData: ImageData): ImageData {
   const { data, width, height } = imageData;
@@ -210,7 +212,6 @@ export function enhanceInPlace(imageData: ImageData): ImageData {
     stretched[i] = ((gray[i] - lo) * 255) / range;
   }
 
-  // Unsharp: out = 2*orig - blur(orig 3x3 box)
   for (let y = 0; y < height; y++) {
     const row = y * width;
     const up = y > 0 ? row - width : row;
@@ -242,6 +243,7 @@ export interface DecodeOutcome {
   /** All barcode strings found (may contain non-ISBN codes). */
   texts: string[];
   engine: 'native' | 'wasm' | null;
+  durationMs: number;
 }
 
 export async function decodeAttempt(
@@ -249,42 +251,70 @@ export async function decodeAttempt(
   attempt: DecodeAttempt,
   useNative: boolean
 ): Promise<DecodeOutcome> {
-  const canvas = cropToCanvas(src, attempt.region, attempt.maxSide, attempt.upscale ?? 1);
-  if (!canvas) return { texts: [], engine: null };
+  const t0 = performance.now();
 
-  if (useNative && !attempt.enhance) {
+  // Fast path: run hardware BarcodeDetector directly on the video/bitmap (zero canvas copy)
+  if (useNative && attempt.nativeOnly) {
     const detector = await getNativeDetector();
     if (detector) {
       try {
-        const found = await detector.detect(canvas);
-        if (found.length > 0) {
-          return { texts: found.map((f) => f.rawValue), engine: 'native' };
-        }
+        const found = await detector.detect(src);
+        return {
+          texts: found.map((f) => f.rawValue),
+          engine: found.length > 0 ? 'native' : null,
+          durationMs: Math.round(performance.now() - t0),
+        };
       } catch {
         // fall through to WASM
       }
     }
   }
 
+  const canvas = cropToCanvas(src, attempt.region, attempt.maxSide);
+  if (!canvas) {
+    return { texts: [], engine: null, durationMs: Math.round(performance.now() - t0) };
+  }
+
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return { texts: [], engine: null };
+  if (!ctx) {
+    return { texts: [], engine: null, durationMs: Math.round(performance.now() - t0) };
+  }
   let imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
   if (attempt.enhance) imageData = enhanceInPlace(imageData);
 
-  const texts = await decodeImageDataWasm(imageData, attempt.binarizer, attempt.tryDownscale);
-  return { texts, engine: texts.length > 0 ? 'wasm' : null };
+  const texts = await decodeImageDataWasm(
+    imageData,
+    attempt.binarizer,
+    attempt.tryDownscale,
+    attempt.tryInvert ?? false,
+    attempt.minLineCount ?? 2
+  );
+  return {
+    texts,
+    engine: texts.length > 0 ? 'wasm' : null,
+    durationMs: Math.round(performance.now() - t0),
+  };
 }
 
 const FULL: Region = { x: 0, y: 0, w: 1, h: 1 };
-const CENTER_WIDE: Region = { x: 0.08, y: 0.22, w: 0.84, h: 0.56 };
+const CENTER_GENEROUS: Region = { x: 0.06, y: 0.16, w: 0.88, h: 0.68 };
 
-/** Rotating attempt plan used by the live camera loop (one entry per frame). */
+/**
+ * Fast, responsive live-camera attempt rotation (~15-45ms per frame on mobile).
+ * Always checks the full frame first so barcode position / portrait aspect ratio
+ * never causes misses, then alternates with high-detail center & enhanced passes.
+ */
 export const LIVE_ATTEMPTS: DecodeAttempt[] = [
-  { region: CENTER_WIDE, enhance: false, binarizer: 'LocalAverage', tryDownscale: false, maxSide: 2800 },
-  { region: CENTER_WIDE, enhance: true, binarizer: 'LocalAverage', tryDownscale: true, maxSide: 2400 },
-  { region: FULL, enhance: false, binarizer: 'LocalAverage', tryDownscale: true, maxSide: 2200 },
-  { region: CENTER_WIDE, enhance: true, binarizer: 'GlobalHistogram', tryDownscale: false, maxSide: 2400 },
-  { region: FULL, enhance: true, binarizer: 'LocalAverage', tryDownscale: true, maxSide: 2200 },
+  // 1. Ultra-fast native GPU check (falls through to WASM on Safari/iOS)
+  { region: FULL, enhance: false, binarizer: 'LocalAverage', tryDownscale: true, minLineCount: 2, maxSide: 1280, nativeOnly: true },
+  // 2. Full frame ZXing-C++ (handles barcode anywhere in viewfinder)
+  { region: FULL, enhance: false, binarizer: 'LocalAverage', tryDownscale: true, minLineCount: 2, maxSide: 1280 },
+  // 3. Center crop at higher effective pixel density (tiny barcodes)
+  { region: CENTER_GENEROUS, enhance: false, binarizer: 'LocalAverage', tryDownscale: false, minLineCount: 1, maxSide: 1440 },
+  // 4. Enhanced center crop (glossy covers / low light / soft focus)
+  { region: CENTER_GENEROUS, enhance: true, binarizer: 'LocalAverage', tryDownscale: true, minLineCount: 1, maxSide: 1024 },
+  // 5. Inverted / GlobalHistogram fallback (dark-background / reversed covers)
+  { region: CENTER_GENEROUS, enhance: true, binarizer: 'GlobalHistogram', tryDownscale: false, tryInvert: true, minLineCount: 1, maxSide: 1024 },
 ];
 
 function buildDeepPlan(): DecodeAttempt[] {
@@ -293,19 +323,19 @@ function buildDeepPlan(): DecodeAttempt[] {
     FULL,
     { x: 0.1, y: 0.1, w: 0.8, h: 0.8 },
     { x: 0.2, y: 0.2, w: 0.6, h: 0.6 },
-    // Overlapping 2x2 tiles at native resolution (tiny barcode in a big photo)
+    // Overlapping 2x2 tiles at high resolution (tiny barcode in a big photo)
     { x: 0, y: 0, w: 0.6, h: 0.6 },
     { x: 0.4, y: 0, w: 0.6, h: 0.6 },
     { x: 0, y: 0.4, w: 0.6, h: 0.6 },
     { x: 0.4, y: 0.4, w: 0.6, h: 0.6 },
-    // Horizontal bands (book back covers: barcode usually near the bottom)
+    // Horizontal bands (book back covers: barcode usually near bottom or middle)
     { x: 0, y: 0.5, w: 1, h: 0.5 },
     { x: 0, y: 0.3, w: 1, h: 0.4 },
   ];
   for (const region of regions) {
-    plan.push({ region, enhance: false, binarizer: 'LocalAverage', tryDownscale: true, maxSide: 3200 });
-    plan.push({ region, enhance: true, binarizer: 'LocalAverage', tryDownscale: true, maxSide: 3200 });
-    plan.push({ region, enhance: true, binarizer: 'GlobalHistogram', tryDownscale: false, maxSide: 3200 });
+    plan.push({ region, enhance: false, binarizer: 'LocalAverage', tryDownscale: true, minLineCount: 1, maxSide: 2800 });
+    plan.push({ region, enhance: true, binarizer: 'LocalAverage', tryDownscale: true, minLineCount: 1, maxSide: 2400 });
+    plan.push({ region, enhance: true, binarizer: 'GlobalHistogram', tryDownscale: false, tryInvert: true, minLineCount: 1, maxSide: 2400 });
   }
   return plan;
 }
@@ -322,11 +352,23 @@ export async function decodeStillDeep(
   src: DrawableSource,
   isAcceptable: (text: string) => boolean
 ): Promise<string | null> {
+  // Fast native check on full still image first
+  const detector = await getNativeDetector();
+  if (detector) {
+    try {
+      const found = await detector.detect(src);
+      const hit = found.map((f) => f.rawValue).find(isAcceptable);
+      if (hit) return hit;
+    } catch {
+      // continue to deep WASM plan
+    }
+  }
+
   for (const attempt of DEEP_PLAN) {
-    const outcome = await decodeAttempt(src, attempt, true);
+    const outcome = await decodeAttempt(src, attempt, false);
     const hit = outcome.texts.find(isAcceptable);
     if (hit) return hit;
-    await nextTick(); // keep the UI responsive
+    await nextTick();
   }
   return null;
 }
